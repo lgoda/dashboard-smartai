@@ -314,6 +314,11 @@ export default function LoginPage() {
               Problemi di accesso? Reimposta la sessione
             </a>
           </p>
+          <p className="text-xs space-x-3">
+            <a href="/privacy" className="text-gray-500 hover:text-gray-300 transition-colors">Privacy</a>
+            <a href="/termini" className="text-gray-500 hover:text-gray-300 transition-colors">Termini</a>
+            <a href="/eliminazione-dati" className="text-gray-500 hover:text-gray-300 transition-colors">Eliminazione dati</a>
+          </p>
         </div>
       </div>
     </div>
