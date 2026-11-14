@@ -44,7 +44,7 @@ export function Navigation() {
   const isAuthPage = pathname === '/' || pathname === '/login' || pathname === '/signup'
   // Pagine pubbliche "standalone": nessun redirect, né da loggati né da non loggati
   // (es. impostazione password via link riutilizzabile, reset sessione).
-  const isStandalonePage = pathname === '/imposta-password' || pathname === '/reset' || pathname === '/collega-whatsapp'
+  const isStandalonePage = ['/imposta-password', '/reset', '/collega-whatsapp', '/privacy', '/termini', '/eliminazione-dati'].includes(pathname)
 
   useEffect(() => {
     if (!loading && !isStandalonePage) {
