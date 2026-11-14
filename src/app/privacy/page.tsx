@@ -7,16 +7,17 @@ export default function PrivacyPage() {
     <LegalPage title="Informativa sulla privacy">
       <Section title="1. Chi siamo">
         <p>
-          {TITOLARE.ragioneSociale} (titolare: {TITOLARE.titolare}, P.IVA {TITOLARE.partitaIva}, sede in {TITOLARE.sede}),
-          con il marchio {TITOLARE.nome}, fornisce una dashboard per gestire lead, conversazioni e servizi di intelligenza artificiale
+          {TITOLARE.ragioneSociale} ({TITOLARE.nome}®, {TITOLARE.sede}, P.IVA {TITOLARE.partitaIva})
+          fornisce una dashboard per gestire lead, conversazioni e servizi di intelligenza artificiale
           (chatbot, assistenti vocali, messaggistica WhatsApp). Per contattarci su temi di privacy
           scrivi a <strong>{TITOLARE.emailPrivacy}</strong>.
         </p>
         <p>
-          Per i dati degli utenti della dashboard siamo <strong>titolari del trattamento</strong>. Per i dati
-          dei clienti finali dei nostri clienti (ad esempio le persone che scrivono su WhatsApp a
-          un&apos;attività che usa il nostro servizio) siamo <strong>responsabili del trattamento</strong> e agiamo
-          su istruzione dell&apos;attività, che resta titolare di quei dati.
+          Trattiamo i dati dei clienti finali dei nostri clienti (ad esempio le persone che scrivono su
+          WhatsApp a un&apos;attività che usa il nostro servizio) per conto dell&apos;attività, come
+          <strong> responsabili del trattamento</strong> ai sensi dell&apos;art. 28 GDPR. L&apos;attività resta titolare
+          di quei dati e noi agiamo su sua istruzione. Dei dati dell&apos;account e dei dati tecnici necessari
+          a far funzionare la piattaforma siamo <strong>titolari autonomi del trattamento</strong>.
         </p>
       </Section>
 

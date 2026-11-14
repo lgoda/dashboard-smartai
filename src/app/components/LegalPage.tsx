@@ -3,11 +3,10 @@ import { ReactNode } from 'react'
 /** Dati del titolare mostrati nelle pagine legali (fonte: digital-smartservice.com). */
 export const TITOLARE = {
   nome: 'Smart Service',
-  ragioneSociale: 'Smart Service di Mirko Lumelli',
-  titolare: 'Mirko Lumelli',
+  ragioneSociale: 'Digital Smart Service',
   partitaIva: '12997390013',
-  sede: 'Moncalieri (TO)',
-  emailPrivacy: 'mirkolumelli@digital-smartservice.com',
+  sede: 'Via Cesare Battisti 2, 10024 Moncalieri (TO)',
+  emailPrivacy: 'digitalsmartservice@gmail.com',
 }
 
 export const ULTIMO_AGGIORNAMENTO = '14 novembre 2026'
