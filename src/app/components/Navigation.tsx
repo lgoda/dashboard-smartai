@@ -26,18 +26,20 @@ export function Navigation() {
   const [mobileOpen, setMobileOpen] = useState(false)
   const [hasConsumo, setHasConsumo] = useState(false)
   const [hasWhatsapp, setHasWhatsapp] = useState(false)
+  const [hasWhatsappBusiness, setHasWhatsappBusiness] = useState(false)
 
   // Consumo view and WhatsApp are opt-in per client → only show the links when enabled.
   useEffect(() => {
-    if (!user?.id) { setHasConsumo(false); setHasWhatsapp(false); return }
+    if (!user?.id) { setHasConsumo(false); setHasWhatsapp(false); setHasWhatsappBusiness(false); return }
     supabase
       .from('user_services')
-      .select('has_consumo, has_whatsapp')
+      .select('has_consumo, has_whatsapp, has_whatsapp_business')
       .eq('user_id', user.id)
       .maybeSingle()
       .then(({ data }) => {
         setHasConsumo(!!data?.has_consumo)
         setHasWhatsapp(!!data?.has_whatsapp)
+        setHasWhatsappBusiness(!!data?.has_whatsapp_business)
       }, () => {})
   }, [user?.id])
 
@@ -69,7 +71,7 @@ export function Navigation() {
   const displayName = profile?.full_name || user.email || ''
 
   const isActive = (href: string, exact: boolean) =>
-    exact ? pathname === href : pathname?.startsWith(href)
+    exact ? pathname === href : pathname === href || pathname?.startsWith(`${href}/`)
 
   const linkClass = (href: string, exact: boolean) =>
     `px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
@@ -111,6 +113,11 @@ export function Navigation() {
                 {hasWhatsapp && (
                   <Link href="/dashboard/whatsapp" className={linkClass('/dashboard/whatsapp', false)}>
                     WhatsApp
+                  </Link>
+                )}
+                {hasWhatsappBusiness && (
+                  <Link href="/dashboard/whatsapp-business" className={linkClass('/dashboard/whatsapp-business', false)}>
+                    WhatsApp Business
                   </Link>
                 )}
               </div>
@@ -192,6 +199,11 @@ export function Navigation() {
             {hasWhatsapp && (
               <Link href="/dashboard/whatsapp" className={mobileLinkClass('/dashboard/whatsapp', false)}>
                 WhatsApp
+              </Link>
+            )}
+            {hasWhatsappBusiness && (
+              <Link href="/dashboard/whatsapp-business" className={mobileLinkClass('/dashboard/whatsapp-business', false)}>
+                WhatsApp Business
               </Link>
             )}
             {profile?.role === 'admin' && (

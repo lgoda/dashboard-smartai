@@ -1,0 +1,62 @@
+import { NextRequest, NextResponse } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
+import { supabaseAdmin } from '@/app/lib/supabaseAdmin'
+import { listConnections } from '@/app/lib/whatsappCloud/connections'
+import { completeOnboarding } from '@/app/lib/whatsappCloud/onboarding'
+import type { SignupResult } from '@/app/lib/whatsappCloud/embeddedSignup'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+
+/** Utente dal Bearer token della sessione, e solo se ha la sezione WhatsApp Business attiva. */
+async function authorize(request: NextRequest): Promise<{ userId: string } | { error: NextResponse }> {
+  const authHeader = request.headers.get('authorization')
+  if (!authHeader) return { error: NextResponse.json({ error: 'Authorization header required' }, { status: 401 }) }
+
+  const client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    global: { headers: { Authorization: authHeader } },
+  })
+  const { data: { user }, error } = await client.auth.getUser()
+  if (error || !user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+
+  const { data: services } = await supabaseAdmin()
+    .from('user_services')
+    .select('has_whatsapp_business')
+    .eq('user_id', user.id)
+    .maybeSingle()
+  if (!services?.has_whatsapp_business) {
+    return { error: NextResponse.json({ error: 'WhatsApp Business non è attivo per questo account.' }, { status: 403 }) }
+  }
+  return { userId: user.id }
+}
+
+function isSignup(value: unknown): value is SignupResult {
+  const s = value as Partial<SignupResult> | null
+  return !!s && typeof s.code === 'string' && typeof s.phoneNumberId === 'string' && typeof s.wabaId === 'string'
+}
+
+export async function GET(request: NextRequest) {
+  const auth = await authorize(request)
+  if ('error' in auth) return auth.error
+  const connections = await listConnections(supabaseAdmin(), auth.userId)
+  return NextResponse.json({ connections })
+}
+
+export async function POST(request: NextRequest) {
+  const auth = await authorize(request)
+  if ('error' in auth) return auth.error
+
+  const body = (await request.json().catch(() => null)) as { action?: string; signup?: unknown } | null
+  if (body?.action !== 'complete' || !isSignup(body.signup)) {
+    return NextResponse.json({ error: 'Richiesta non valida.' }, { status: 400 })
+  }
+  const { code, phoneNumberId, wabaId, businessId } = body.signup
+  const result = await completeOnboarding(supabaseAdmin(), auth.userId, {
+    code,
+    phoneNumberId,
+    wabaId,
+    businessId: typeof businessId === 'string' ? businessId : null,
+  })
+  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+  return NextResponse.json({ connection: result.connection })
+}
