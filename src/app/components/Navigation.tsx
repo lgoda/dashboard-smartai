@@ -2,7 +2,7 @@
 
 import { useRouter, usePathname } from 'next/navigation'
 import { useAuth } from './AuthProvider'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { ProfileModal } from './ProfileModal'
 import { supabase } from '@/app/lib/supabaseClient'
@@ -17,6 +17,43 @@ const NAV_LINKS = [
   { href: '/dashboard/settings', label: 'Impostazioni', exact: true },
   { href: '/dashboard/billing', label: 'Fatturazione', exact: true },
 ]
+
+/** Una sola voce "WhatsApp" con OpenWA e WhatsApp Business, per non allargare la barra. */
+function WhatsAppMenu({ className }: { className: string }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
+
+  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+
+  const itemClass = 'block px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap text-[var(--mute)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]'
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        className={`${className} inline-flex items-center gap-1`}
+      >
+        WhatsApp
+        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+        </svg>
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full mt-2 min-w-44 bg-[var(--surface)] border border-[var(--line)] rounded-xl p-1 shadow-lg z-50">
+          <Link href="/dashboard/whatsapp" className={itemClass}>WhatsApp (OpenWA)</Link>
+          <Link href="/dashboard/whatsapp-business" className={itemClass}>WhatsApp Business</Link>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function Navigation() {
   const { user, profile, loading, signOut } = useAuth()
@@ -73,12 +110,13 @@ export function Navigation() {
   const isActive = (href: string, exact: boolean) =>
     exact ? pathname === href : pathname === href || pathname?.startsWith(`${href}/`)
 
-  const linkClass = (href: string, exact: boolean) =>
+  const pillClass = (active: boolean) =>
     `px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
-      isActive(href, exact)
+      active
         ? 'bg-[rgba(245,158,11,0.12)] text-[var(--amber)]'
         : 'text-[var(--mute)] hover:text-[var(--text)]'
     }`
+  const linkClass = (href: string, exact: boolean) => pillClass(!!isActive(href, exact))
 
   const mobileLinkClass = (href: string, exact: boolean) =>
     `block px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
@@ -110,16 +148,17 @@ export function Navigation() {
                     Consumo
                   </Link>
                 )}
-                {hasWhatsapp && (
+                {hasWhatsapp && hasWhatsappBusiness ? (
+                  <WhatsAppMenu className={pillClass(!!pathname?.startsWith('/dashboard/whatsapp'))} />
+                ) : hasWhatsapp ? (
                   <Link href="/dashboard/whatsapp" className={linkClass('/dashboard/whatsapp', false)}>
                     WhatsApp
                   </Link>
-                )}
-                {hasWhatsappBusiness && (
+                ) : hasWhatsappBusiness ? (
                   <Link href="/dashboard/whatsapp-business" className={linkClass('/dashboard/whatsapp-business', false)}>
                     WhatsApp Business
                   </Link>
-                )}
+                ) : null}
               </div>
             </div>
 
