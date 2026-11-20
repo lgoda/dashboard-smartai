@@ -39,6 +39,14 @@ function asObject(data: unknown): Record<string, unknown> | null {
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null)
 
+/** Nome dell'evento e campi ricevuti, per diagnosticare un messaggio non riconosciuto. Solo nomi, nessun valore. */
+export function describeSignupMessage(origin: string, data: unknown): string | null {
+  if (!fromFacebook(origin)) return null
+  const message = asObject(data)
+  if (message?.type !== 'WA_EMBEDDED_SIGNUP') return null
+  return `${String(message.event)} [${Object.keys(asObject(message.data) ?? {}).join(', ')}]`
+}
+
 export function readSignupMessage(origin: string, data: unknown): SignupMessage | null {
   if (!fromFacebook(origin)) return null
   const message = asObject(data)

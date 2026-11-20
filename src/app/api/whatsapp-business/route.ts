@@ -57,6 +57,9 @@ export async function POST(request: NextRequest) {
     wabaId,
     businessId: typeof businessId === 'string' ? businessId : null,
   })
-  if (!result.ok) return NextResponse.json({ error: result.error }, { status: result.status })
+  if (!result.ok) {
+    console.warn(`[whatsapp-business] onboarding rifiutato (utente ${auth.userId}, numero ${phoneNumberId}): ${result.status} ${result.error}`)
+    return NextResponse.json({ error: result.error }, { status: result.status })
+  }
   return NextResponse.json({ connection: result.connection })
 }

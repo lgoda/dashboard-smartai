@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Script from 'next/script'
-import { readSignupMessage, type SignupFinish, type SignupMessage } from '@/app/lib/whatsappCloud/embeddedSignup'
+import { describeSignupMessage, readSignupMessage, type SignupFinish, type SignupMessage } from '@/app/lib/whatsappCloud/embeddedSignup'
 import { EMBEDDED_SIGNUP_VERSION, GRAPH_VERSION } from '@/app/lib/whatsappCloud/graph'
 import type { ConnectionView } from '@/app/lib/whatsappCloud/connections'
 
@@ -42,6 +42,7 @@ export function ConnectButton({
   const [error, setError] = useState<string | null>(null)
   const attempt = useRef<Attempt | null>(null)
   const counter = useRef(0)
+  const lastEvent = useRef<string | null>(null)
 
   function stop(message: string | null) {
     attempt.current = null
@@ -87,6 +88,7 @@ export function ConnectButton({
 
   useEffect(() => {
     const listener = (event: MessageEvent) => {
+      lastEvent.current = describeSignupMessage(event.origin, event.data) ?? lastEvent.current
       const message = readSignupMessage(event.origin, event.data)
       if (message) onMessage.current(message)
     }
@@ -107,6 +109,7 @@ export function ConnectButton({
     if (!sdk) return setError(SDK_FAILED)
     const id = ++counter.current
     attempt.current = { id, code: null, finish: null, sent: false }
+    lastEvent.current = null
     setError(null)
     setPhase('popup')
     sdk.login(
@@ -117,7 +120,9 @@ export function ConnectButton({
         attempt.current.code = code
         sendWhenReady()
         window.setTimeout(() => {
-          if (attempt.current?.id === id && !attempt.current.sent) stop(NO_NUMBER)
+          if (attempt.current?.id === id && !attempt.current.sent) {
+            stop(`${NO_NUMBER} (Meta: ${lastEvent.current ?? 'nessun messaggio ricevuto'})`)
+          }
         }, FINISH_WAIT_MS)
       },
       {
