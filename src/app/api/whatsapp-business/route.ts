@@ -17,7 +17,10 @@ async function authorize(request: NextRequest): Promise<{ userId: string } | { e
     global: { headers: { Authorization: authHeader } },
   })
   const { data: { user }, error } = await client.auth.getUser()
-  if (error || !user) return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+  if (error || !user) {
+    console.warn(`[whatsapp-business] ${request.method} rifiutata: sessione non valida (${error?.message ?? 'nessun utente'})`)
+    return { error: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) }
+  }
 
   const { data: services } = await supabaseAdmin()
     .from('user_services')
@@ -25,6 +28,7 @@ async function authorize(request: NextRequest): Promise<{ userId: string } | { e
     .eq('user_id', user.id)
     .maybeSingle()
   if (!services?.has_whatsapp_business) {
+    console.warn(`[whatsapp-business] ${request.method} rifiutata: sezione non attiva (utente ${user.id})`)
     return { error: NextResponse.json({ error: 'WhatsApp Business non è attivo per questo account.' }, { status: 403 }) }
   }
   return { userId: user.id }
@@ -46,8 +50,15 @@ export async function POST(request: NextRequest) {
   const auth = await authorize(request)
   if ('error' in auth) return auth.error
 
-  const body = (await request.json().catch(() => null)) as { action?: string; signup?: unknown } | null
+  const body = (await request.json().catch(() => null)) as
+    | { action?: string; signup?: unknown; step?: unknown; detail?: unknown }
+    | null
+  if (body?.action === 'trace') {
+    console.info(`[whatsapp-business] traccia (utente ${auth.userId}): ${String(body.step).slice(0, 60)} | ${String(body.detail ?? '').slice(0, 300)}`)
+    return new NextResponse(null, { status: 204 })
+  }
   if (body?.action !== 'complete' || !isSignup(body.signup)) {
+    console.warn(`[whatsapp-business] completamento rifiutato (utente ${auth.userId}): corpo non valido, campi ${Object.keys(body?.signup ?? {}).join(', ')}`)
     return NextResponse.json({ error: 'Richiesta non valida.' }, { status: 400 })
   }
   const { code, phoneNumberId, wabaId, businessId } = body.signup

@@ -12,7 +12,7 @@ import type { ConnectionView } from '@/app/lib/whatsappCloud/connections'
  * tutti e due partono al server, perche' il codice scade in 30 secondi.
  */
 
-type LoginResponse = { authResponse?: { code?: string } | null }
+type LoginResponse = { status?: string; authResponse?: { code?: string } | null }
 type FacebookSdk = {
   init: (params: { appId: string; autoLogAppEvents: boolean; xfbml: boolean; version: string }) => void
   login: (callback: (response: LoginResponse) => void, options: Record<string, unknown>) => void
@@ -30,6 +30,20 @@ const NO_NUMBER = "Meta non ha indicato quale numero collegare: riprova e scegli
 
 const facebookSdk = () => (window as Window & { FB?: FacebookSdk }).FB
 
+/** Un tentativo aperto sopravvive qui a un rimontaggio o a una ricarica della pagina: cosi' si vede. */
+const PENDING_KEY = 'whatsapp-business-signup-pending'
+
+/** Diagnostica: ogni passo va in console e nei log del server. Solo nomi ed esiti, mai codice o token. */
+function trace(accessToken: string, step: string, detail = '') {
+  console.info(`[whatsapp-business] ${step} | ${detail}`)
+  void fetch('/api/whatsapp-business', {
+    method: 'POST',
+    keepalive: true,
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'trace', step, detail }),
+  }).catch(() => {})
+}
+
 export function ConnectButton({
   accessToken,
   onConnected,
@@ -43,8 +57,12 @@ export function ConnectButton({
   const attempt = useRef<Attempt | null>(null)
   const counter = useRef(0)
   const lastEvent = useRef<string | null>(null)
+  const token = useRef(accessToken)
+  token.current = accessToken
 
   function stop(message: string | null) {
+    sessionStorage.removeItem(PENDING_KEY)
+    trace(token.current, 'fine', message ?? 'salvato')
     attempt.current = null
     setPhase('idle')
     setError(message)
@@ -53,12 +71,14 @@ export function ConnectButton({
   async function send(current: Attempt) {
     current.sent = true
     setPhase('saving')
+    trace(token.current, 'invio al server')
     try {
       const res = await fetch('/api/whatsapp-business', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bearer ${token.current}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'complete', signup: { code: current.code, ...current.finish } }),
       })
+      trace(token.current, 'risposta del server', String(res.status))
       const data = await res.json()
       if (!res.ok) return stop(data?.error || 'Collegamento non riuscito: riprova.')
       stop(null)
@@ -87,8 +107,18 @@ export function ConnectButton({
   }
 
   useEffect(() => {
+    const pendingSince = sessionStorage.getItem(PENDING_KEY)
+    if (pendingSince) {
+      sessionStorage.removeItem(PENDING_KEY)
+      trace(token.current, 'rimontato durante un tentativo', `aperto ${Math.round((Date.now() - Number(pendingSince)) / 1000)}s fa, ${location.href}`)
+    }
+  }, [])
+
+  useEffect(() => {
     const listener = (event: MessageEvent) => {
-      lastEvent.current = describeSignupMessage(event.origin, event.data) ?? lastEvent.current
+      const described = describeSignupMessage(event.origin, event.data)
+      if (described) trace(token.current, 'messaggio di Meta', `${described} da ${event.origin}, tentativo ${attempt.current ? 'aperto' : 'assente'}`)
+      lastEvent.current = described ?? lastEvent.current
       const message = readSignupMessage(event.origin, event.data)
       if (message) onMessage.current(message)
     }
@@ -110,10 +140,17 @@ export function ConnectButton({
     const id = ++counter.current
     attempt.current = { id, code: null, finish: null, sent: false }
     lastEvent.current = null
+    sessionStorage.setItem(PENDING_KEY, String(Date.now()))
+    trace(token.current, 'apertura finestra di Meta', `tentativo ${id}`)
     setError(null)
     setPhase('popup')
     sdk.login(
       (response) => {
+        trace(
+          token.current,
+          'risposta di FB.login',
+          `status ${response.status ?? '-'}, codice ${response.authResponse?.code ? 'presente' : 'assente'}, tentativo ${id} ${attempt.current?.id === id ? 'corrente' : 'superato'}`
+        )
         if (attempt.current?.id !== id) return
         const code = response.authResponse?.code ?? null
         if (!code) return stop(CANCELLED)
