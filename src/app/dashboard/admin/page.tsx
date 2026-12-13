@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/app/components/AuthProvider'
 import { Key } from '@/app/components/icons'
@@ -111,12 +112,20 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-8">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 bg-red-500/80 rounded-xl flex items-center justify-center text-white"><Key className="w-5 h-5" /></div>
-        <div>
-          <h1 className="font-display text-3xl font-bold text-white">Admin</h1>
-          <p className="text-gray-400">Gestione accessi e inviti</p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-red-500/80 rounded-xl flex items-center justify-center text-white"><Key className="w-5 h-5" /></div>
+          <div>
+            <h1 className="font-display text-3xl font-bold text-white">Admin</h1>
+            <p className="text-gray-400">Gestione accessi e inviti</p>
+          </div>
         </div>
+        <Link
+          href="/dashboard/admin/whatsapp-business"
+          className="px-3 py-1.5 rounded-lg text-sm font-medium border border-[var(--line)] text-[var(--mute)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors"
+        >
+          WhatsApp Business
+        </Link>
       </div>
 
       {/* Invite */}

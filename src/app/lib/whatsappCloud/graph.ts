@@ -37,6 +37,11 @@ export type GraphError = {
 
 export type GraphResult<T> = { ok: true; data: T } | { ok: false; error: GraphError }
 
+/** Risposta 4xx di Meta: ripetere la stessa richiesta non cambia l'esito. Rete e 5xx sono passeggeri. */
+export const isDefinitive = (error: GraphError) => error.httpStatus !== null && error.httpStatus >= 400 && error.httpStatus < 500
+
+export const describeGraphError = (error: GraphError) => `${error.metaCode ?? error.httpStatus ?? 'rete'} ${error.message}`
+
 type MetaErrorBody = {
   error?: { message?: string; error_user_msg?: string; code?: number; error_subcode?: number; error_data?: { details?: string } }
 }

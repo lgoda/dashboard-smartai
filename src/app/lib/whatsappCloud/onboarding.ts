@@ -1,6 +1,7 @@
 /**
  * Completa l'Embedded Signup: scambia il codice, controlla il numero, iscrive
- * l'app agli eventi dell'account WhatsApp e salva la connessione.
+ * l'app agli eventi dell'account WhatsApp con l'indirizzo dedicato della
+ * dashboard, salva la connessione, rilegge l'indirizzo e chiede la cronologia.
  *
  * Coesistenza: il numero resta sull'app WhatsApp Business del telefono, quindi
  * non si chiama mai `/register` (lo staccherebbe dall'app).
@@ -8,9 +9,13 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { resolveAlertForBoth } from './alerts'
 import { getConnection, type ConnectionView } from './connections'
 import type { SignupResult } from './embeddedSignup'
 import { graphFetch, readMetaEnv, type GraphError } from './graph'
+import { requestHistory } from './history'
+import { loadConnection } from './serverConnection'
+import { ensureReceiving, subscribeApp, webhookUrl } from './subscription'
 import { encryptToken } from './tokenCrypto'
 
 export type OnboardingResult = { ok: true; connection: ConnectionView } | { ok: false; status: number; error: string }
@@ -100,11 +105,13 @@ export async function completeOnboarding(admin: SupabaseClient, userId: string, 
   if (phone.data.is_on_biz_app !== true) return fail(400, NOT_ON_BIZ_APP)
   if (await numberTakenByOther(admin, userId, signup.phoneNumberId)) return fail(409, NUMBER_TAKEN)
 
-  // Iscrizione semplice: l'override verso il webhook della dashboard arriva col passo del webhook.
-  const subscribed = await graphFetch(`/${signup.wabaId}/subscribed_apps`, { method: 'POST', token })
+  // Con WHATSAPP_WEBHOOK_URL l'iscrizione porta l'indirizzo dedicato della dashboard; senza, iscrizione semplice.
+  // Con l'indirizzo dedicato un'iscrizione non riuscita non ferma il collegamento: ensureReceiving la ritenta
+  // subito dopo il salvataggio e, se non riesce, segna la ricezione come non attiva e riprova ai controlli.
+  const subscribed = await subscribeApp(token, signup.wabaId)
   if (!subscribed.ok) {
     logGraph(userId, 'iscrizione agli eventi', subscribed.error)
-    return fail(502, 'Meta non ha attivato gli avvisi del numero: riprova.')
+    if (!webhookUrl()) return fail(502, 'Meta non ha attivato gli avvisi del numero: riprova.')
   }
 
   const saved = await saveConnection(admin, userId, signup.phoneNumberId, {
@@ -117,8 +124,21 @@ export async function completeOnboarding(admin: SupabaseClient, userId: string, 
     last_error: null,
     metadata: { isOnBizApp: true, platformType: phone.data.platform_type ?? null },
     connected_at: new Date().toISOString(),
+    history_status: null,
+    history_requested_at: null,
+    health_checked_at: null,
   })
   if ('error' in saved) return saved.error
+  // Ricollegamento: il token nuovo chiude l'avviso del token rifiutato.
+  await resolveAlertForBoth(admin, `token:${saved.id}`)
+
+  // Rilettura dell'indirizzo dedicato e, con la ricezione attiva, richiesta della cronologia.
+  const server = await loadConnection(admin, saved.id)
+  if (server && webhookUrl()) {
+    const receiving = await ensureReceiving(admin, server)
+    const fresh = receiving === 'active' ? await loadConnection(admin, saved.id) : null
+    if (fresh) await requestHistory(admin, fresh)
+  }
 
   const connection = await getConnection(admin, userId, saved.id)
   if (!connection) throw new Error('Connessione salvata ma non trovata')

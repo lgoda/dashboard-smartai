@@ -1,0 +1,41 @@
+{
+  "name": "WhatsApp dashboard - orologio (tick ogni minuto)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "minutes", "minutesInterval": 1 }]
+        }
+      },
+      "id": "b7f1c2a0-0001-4c1e-9a10-000000000001",
+      "name": "Ogni minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://DOMINIO-DASHBOARD/api/whatsapp-business/tick",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": { "timeout": 60000 }
+      },
+      "id": "b7f1c2a0-0001-4c1e-9a10-000000000002",
+      "name": "Tick dashboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [240, 0],
+      "notes": "Credenziale Header Auth: Name = Authorization, Value = Bearer <CRON_SECRET>. Il segreto sta solo nella credenziale."
+    }
+  ],
+  "connections": {
+    "Ogni minuto": { "main": [[{ "node": "Tick dashboard", "type": "main", "index": 0 }]] }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "all",
+    "timezone": "Europe/Rome"
+  }
+}

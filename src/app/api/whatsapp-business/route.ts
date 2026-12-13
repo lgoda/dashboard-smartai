@@ -7,6 +7,8 @@ import type { SignupResult } from '@/app/lib/whatsappCloud/embeddedSignup'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
+/** Il collegamento fa fino a sette chiamate a Meta in fila (codice, numero, iscrizione, indirizzo, cronologia). */
+export const maxDuration = 60
 
 /** Utente dal Bearer token della sessione, e solo se ha la sezione WhatsApp Business attiva. */
 async function authorize(request: NextRequest): Promise<{ userId: string } | { error: NextResponse }> {
