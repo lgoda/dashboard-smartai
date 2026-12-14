@@ -15,8 +15,23 @@ spettano a una persona (politica di pubblicazione: umana).
   server con link firmati (AC40). Registro vuoto prima del rilascio.
 - Ritorno indietro: le tabelle sono nuove e il codice precedente non le usa; si possono lasciare.
 
-### Rilascio
-- Commit e rilascio di produzione: vedi la sezione "Rilascio" più sotto.
+### Rilascio (Vercel, progetto `dashboard-smartai`, 2026-12-14)
+- Commit fe4574f "studio dei template (fase 2)": rilascio `dpl_96ZaQVyXLnVhRfgfYTX1RvXMQu12`, READY.
+- Prove in produzione senza sessione: `GET`/`POST /api/whatsapp-business/templates` e `GET`/`PATCH`/`POST`/`DELETE
+  /api/whatsapp-business/templates/{id}` → 401; pagine `/dashboard/whatsapp-business/{id}/template`,
+  `.../template/{templateId}` e `/dashboard/admin/whatsapp-business` → 200.
+- Primo giro del lavoro `templates` (14:29:47 UTC) fallito sull'account 408402689022707 con `Invalid time value`.
+  Causa provata: `last_updated_time` arriva dalla Graph API come data ISO 8601 (`2026-12-10T10:00:00+0000`) e il
+  codice la trattava come secondi Unix (stringa × 1000 = NaN, `toISOString()` lancia). Riprodotta in locale con
+  `reconcile`; il registro era rimasto vuoto, nessuna scrittura parziale.
+- Correzione: commit 33d624e (data letta con `Date.parse`, null se illeggibile; 3 prove nuove, 153 superate),
+  rilascio `dpl_DJbCu33imMSukwnxZ6tSSUwdBun1`, READY.
+- Verifica dopo la correzione (sola lettura, 14:46 UTC): giro delle 14:45:45 riuscito, `last_error` vuoto,
+  `template_count` 6 su 250. Il registro ha 6 righe, tutte `approved`, `external` e supportate, tutte con
+  `meta_updated_at`. Nessun errore `[whatsapp-templates]` nei log del rilascio. Prossimo giro alle 15:00 (ogni 15
+  minuti, perché nessun template è in revisione). Nessun template creato o eliminato su Meta.
+- Ritorno indietro: promuovere il rilascio `dpl_CgzJoZe2tHfX7jrUtErFcaYnvkBu` (16379b1). Le tabelle nuove restano e
+  il codice precedente non le legge.
 
 ### Server di sviluppo locale (non è una piattaforma live)
 - Fermato un `next dev` orfano (PID 31720, avviato il 12/12, terminale padre chiuso) che non rispondeva da giorni e
@@ -38,14 +53,14 @@ Richiedono conferma esplicita perché creano o eliminano template sull'account W
 
 ## Criteri di accettazione
 
-Legenda: S = script `scripts/template-rules-check.ts` (150 prove), B = browser in locale con le rotte intercettate
+Legenda: S = script `scripts/template-rules-check.ts` (153 prove), B = browser in locale con le rotte intercettate
 (nessuna chiamata a Meta né al database), C = lettura del codice, D = database in sola lettura, L = produzione.
 
 | AC | Stato | Come |
 |---|---|---|
-| 1 | verificato (B) | elenco per stato con categoria, lingua, qualità, "Creato fuori dalla dashboard", "Non supportato", ultimo controllo; in produzione dopo il primo allineamento (L, sotto) |
+| 1 | verificato (B) | elenco per stato con categoria, lingua, qualità, "Creato fuori dalla dashboard", "Non supportato", ultimo controllo; in produzione il primo allineamento ha portato nel registro i 6 template dell'account (L, sezione Rilascio) |
 | 2 | verificato (C) | registro per `waba_id`; la rotta prende l'account dalla connessione dell'utente |
-| 3 | verificato (S, L) | `reconcile`: nuovi adottati, modificati aggiornati, spariti segnati eliminati; giro ogni 15 minuti nell'orologio |
+| 3 | verificato (S, L) | `reconcile`: nuovi adottati, modificati aggiornati, spariti segnati eliminati; giro ogni 15 minuti nell'orologio; in produzione 6 template adottati il 2026-12-14 alle 14:45 UTC |
 | 4 | verificato (B) | 231/250 evidenziato con l'invito a eliminare |
 | 5 | verificato (B) | anteprima aggiornata a ogni tasto, grassetto dalla barra, file e pulsanti |
 | 6 | verificato (S, B) | variabile in testa e in coda, rapporto parole/variabili; "Manda a Meta" disattivato |
