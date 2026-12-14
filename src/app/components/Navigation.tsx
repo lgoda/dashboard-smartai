@@ -8,6 +8,7 @@ import { ProfileModal } from './ProfileModal'
 import { supabase } from '@/app/lib/supabaseClient'
 import { useUnreadAlerts } from '@/app/dashboard/whatsapp-business/useUnreadAlerts'
 
+/** Aree del prodotto: sempre nella barra. */
 const NAV_LINKS = [
   { href: '/dashboard', label: 'Dashboard', exact: true },
   { href: '/dashboard/leads', label: 'Lead', exact: true },
@@ -15,9 +16,46 @@ const NAV_LINKS = [
   { href: '/dashboard/ai-calls', label: 'Chiamate IA', exact: false },
   { href: '/dashboard/campaigns', label: 'Campagne', exact: false },
   { href: '/dashboard/ghl-conversations', label: 'CRM', exact: false },
+]
+
+/** Voci dell'account: su desktop nel menu dell'avatar, per non far debordare la barra sui tasti di destra. */
+const ACCOUNT_LINKS = [
   { href: '/dashboard/settings', label: 'Impostazioni', exact: true },
   { href: '/dashboard/billing', label: 'Fatturazione', exact: true },
 ]
+
+/** Menu a tendina: si chiude cliccando fuori, con Esc e al cambio pagina. */
+function useMenu() {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
+
+  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => {
+    if (!open) return
+    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    const escape = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    document.addEventListener('mousedown', close)
+    document.addEventListener('keydown', escape)
+    return () => {
+      document.removeEventListener('mousedown', close)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [open])
+
+  return { open, setOpen, ref }
+}
+
+const MENU_ITEM_BASE = 'block w-full text-left px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap hover:bg-[var(--surface-2)] transition-colors'
+const MENU_ITEM = `${MENU_ITEM_BASE} text-[var(--mute)] hover:text-[var(--text)]`
+
+function Chevron() {
+  return (
+    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+    </svg>
+  )
+}
 
 /** Numero di avvisi WhatsApp non letti accanto alla voce. */
 function UnreadBadge({ count }: { count: number }) {
@@ -31,36 +69,72 @@ function UnreadBadge({ count }: { count: number }) {
 
 /** Una sola voce "WhatsApp" con OpenWA e WhatsApp Business, per non allargare la barra. */
 function WhatsAppMenu({ className, unread }: { className: string; unread: number }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const pathname = usePathname()
-
-  useEffect(() => { setOpen(false) }, [pathname])
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
-
-  const itemClass = 'block px-3 py-2 rounded-lg text-sm font-medium whitespace-nowrap text-[var(--mute)] hover:text-[var(--text)] hover:bg-[var(--surface-2)]'
+  const { open, setOpen, ref } = useMenu()
   return (
     <div ref={ref} className="relative">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
         className={`${className} inline-flex items-center gap-1`}
       >
         WhatsApp
         <UnreadBadge count={unread} />
-        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-        </svg>
+        <Chevron />
       </button>
       {open && (
-        <div className="absolute left-0 top-full mt-2 min-w-44 bg-[var(--surface)] border border-[var(--line)] rounded-xl p-1 shadow-lg z-50">
-          <Link href="/dashboard/whatsapp" className={itemClass}>WhatsApp (OpenWA)</Link>
-          <Link href="/dashboard/whatsapp-business" className={itemClass}>WhatsApp Business<UnreadBadge count={unread} /></Link>
+        <div role="menu" className="absolute left-0 top-full mt-2 min-w-44 bg-[var(--surface)] border border-[var(--line)] rounded-xl p-1 shadow-lg z-50">
+          <Link role="menuitem" href="/dashboard/whatsapp" className={MENU_ITEM}>WhatsApp (OpenWA)</Link>
+          <Link role="menuitem" href="/dashboard/whatsapp-business" className={MENU_ITEM}>WhatsApp Business<UnreadBadge count={unread} /></Link>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Avatar con il menu dell'account: profilo, impostazioni, fatturazione e uscita, separata dalle altre voci. */
+function AccountMenu({ initials, name, email, active, onProfile, onLogout }: {
+  initials: string
+  name: string
+  email: string
+  active: boolean
+  onProfile: () => void
+  onLogout: () => void
+}) {
+  const { open, setOpen, ref } = useMenu()
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        title={name}
+        aria-label="Menu dell'account"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`flex items-center gap-1 rounded-full pr-1.5 transition-colors text-[var(--mute)] hover:text-[var(--text)] ${active ? 'ring-2 ring-[var(--amber)]/60' : ''}`}
+      >
+        <span className="w-8 h-8 bg-[#F59E0B] rounded-full flex items-center justify-center text-[#1b1d20] font-mono font-semibold text-xs shrink-0">
+          {initials}
+        </span>
+        <Chevron />
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 top-full mt-2 w-60 bg-[var(--surface)] border border-[var(--line)] rounded-xl p-1 shadow-lg z-50">
+          <div className="px-3 py-2 border-b border-[var(--line)] mb-1">
+            <p className="text-sm font-medium text-[var(--text)] truncate">{name}</p>
+            {email && email !== name && <p className="text-xs text-[var(--mute)] truncate">{email}</p>}
+          </div>
+          <button role="menuitem" type="button" onClick={() => { setOpen(false); onProfile() }} className={MENU_ITEM}>
+            Profilo
+          </button>
+          {ACCOUNT_LINKS.map(l => (
+            <Link role="menuitem" key={l.href} href={l.href} className={MENU_ITEM}>{l.label}</Link>
+          ))}
+          <div className="my-1 border-t border-[var(--line)]" />
+          <button role="menuitem" type="button" onClick={onLogout} className={`${MENU_ITEM_BASE} text-red-400 hover:text-red-300`}>
+            Logout
+          </button>
         </div>
       )}
     </div>
@@ -201,20 +275,14 @@ export function Navigation() {
 
               <span className="hidden sm:block w-px h-6 bg-[var(--line)] mx-0.5" />
 
-              <button
-                onClick={() => setShowProfile(true)}
-                title={displayName}
-                className="w-8 h-8 bg-[#F59E0B] rounded-full flex items-center justify-center text-[#1b1d20] font-mono font-semibold text-xs hover:bg-[var(--amber-deep)] transition-colors shrink-0"
-              >
-                {initials}
-              </button>
-
-              <button
-                onClick={async () => { await signOut(); router.push('/') }}
-                className="hidden sm:block px-3 py-1.5 text-sm font-medium text-[var(--mute)] hover:text-[var(--amber)] hover:bg-[var(--surface-2)] rounded-lg transition-colors"
-              >
-                Logout
-              </button>
+              <AccountMenu
+                initials={initials}
+                name={displayName}
+                email={user.email ?? ''}
+                active={ACCOUNT_LINKS.some(l => isActive(l.href, l.exact))}
+                onProfile={() => setShowProfile(true)}
+                onLogout={async () => { await signOut(); router.push('/') }}
+              />
 
               {/* Hamburger */}
               <button
@@ -239,7 +307,7 @@ export function Navigation() {
         {/* Mobile menu */}
         {mobileOpen && (
           <div className="xl:hidden border-t border-[var(--line)] bg-[var(--ink)] px-4 py-3 space-y-1">
-            {NAV_LINKS.map(l => (
+            {[...NAV_LINKS, ...ACCOUNT_LINKS].map(l => (
               <Link key={l.href} href={l.href} className={mobileLinkClass(l.href, l.exact)}>
                 {l.label}
               </Link>
