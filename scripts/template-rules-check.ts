@@ -22,7 +22,7 @@ import {
 } from '../src/app/lib/whatsappCloud/templateModel'
 import { TEMPLATE_STARTERS } from '../src/app/lib/whatsappCloud/templateStarters'
 import { estimateCost } from '../src/app/lib/whatsappCloud/pricing'
-import { reconcile, rejectionText, type ListedTemplate, type RegistryRow } from '../src/app/lib/whatsappCloud/templateReconcile'
+import { metaUpdatedAt, reconcile, rejectionText, type ListedTemplate, type RegistryRow } from '../src/app/lib/whatsappCloud/templateReconcile'
 import { readAll } from '../src/app/lib/whatsappCloud/templateSync'
 import { isOptOutText } from '../src/app/lib/whatsappCloud/optOut'
 import { classifyMetaError } from '../src/app/lib/whatsappCloud/metaErrors'
@@ -230,6 +230,12 @@ check('adozione creati altrove', adopt.inserts.length === 2 && adopt.inserts[0].
 check('adozione senza avvisi', adopt.alerts.length === 0)
 check('conteggio senza eliminati', adopt.count === 1, adopt.count)
 check('adottato supportato con contenuto', adopt.inserts[0].supported === true && (adopt.inserts[0].content as TemplateContent).body.includes('{{nome}}'))
+
+const dated = reconcile('W', [reg({})], [listedT({ last_updated_time: '2026-12-10T10:00:00+0000' })], NOW, newId)
+check('data di Meta in ISO: letta', patchOf(dated, 'r1').meta_updated_at === '2026-12-10T10:00:00.000Z', patchOf(dated, 'r1'))
+const datedNew = reconcile('W', [], [listedT({ id: 'x3', last_updated_time: '2026-12-10T10:00:00+0000' })], NOW, newId)
+check('data di Meta in ISO: adozione', datedNew.inserts[0].meta_updated_at === '2026-12-10T10:00:00.000Z', datedNew.inserts[0])
+check('data di Meta illeggibile: nessun errore', metaUpdatedAt('non una data') === null && metaUpdatedAt(undefined) === null)
 
 const approved = reconcile('W', [reg({})], [listedT({})], NOW, newId)
 check('approvato: stato', patchOf(approved, 'r1').status === 'approved' && patchOf(approved, 'r1').approved_at === NOW, patchOf(approved, 'r1'))

@@ -37,7 +37,8 @@ export type ListedTemplate = MetaTemplate & {
   rejected_reason?: string
   quality_score?: { score?: string }
   correct_category?: string
-  last_updated_time?: number
+  /** Data della Graph API in ISO 8601, per esempio `2026-12-10T10:00:00+0000`. */
+  last_updated_time?: string
 }
 
 export const LISTED_FIELDS =
@@ -107,6 +108,12 @@ const categoryLabel = (category: string) => CATEGORY_LABELS[category] ?? categor
 const price = (category: string) => {
   const value = pricePerMessage(category)
   return value === null ? '' : ` Ogni invio costa circa ${value.toLocaleString('it-IT', { maximumFractionDigits: 4 })} €.`
+}
+
+/** L'ora dell'ultima modifica su Meta, o null se manca o non e' una data leggibile: serve solo a mostrarla. */
+export function metaUpdatedAt(value: string | undefined): string | null {
+  const ms = value ? Date.parse(value) : NaN
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString()
 }
 
 /** Il primo giorno del mese successivo: Meta applica le categorie corrette allora. */
@@ -191,7 +198,7 @@ function newRow(wabaId: string, listed: ListedTemplate, familyId: string, now: s
     supported: reason === null,
     unsupported_reason: reason,
     approved_at: status === 'approved' ? now : null,
-    meta_updated_at: listed.last_updated_time ? new Date(listed.last_updated_time * 1000).toISOString() : null,
+    meta_updated_at: metaUpdatedAt(listed.last_updated_time),
     synced_at: now,
   }
 }
@@ -253,7 +260,7 @@ export function reconcile(wabaId: string, rows: RegistryRow[], listed: ListedTem
       quality,
       meta_components: item.components ?? [],
       parameter_format: item.parameter_format ?? null,
-      meta_updated_at: item.last_updated_time ? new Date(item.last_updated_time * 1000).toISOString() : null,
+      meta_updated_at: metaUpdatedAt(item.last_updated_time),
       synced_at: now,
       ...contentChange(row, item),
     }
