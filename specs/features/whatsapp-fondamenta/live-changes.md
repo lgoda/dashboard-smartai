@@ -25,6 +25,41 @@ umana).
 - Le altre variabili richieste risultano già presenti. `PLATFORM_ALERT_WEBHOOK_URL` non impostata (facoltativa).
 - Ritorno indietro: `vercel env remove WHATSAPP_WEBHOOK_URL production`.
 
+### A6 (prima parte) — Rilascio
+- Commit `6a2fc37` su `main` (solo i file di questo lavoro), rilascio di produzione `dpl_E4uyaLcMttGfZnusTuoggvBVhagS`
+  in stato READY.
+- Prove su `https://dashboard.digital-smartservice.com` senza segreti: verifica del webhook con token sbagliato 403,
+  firma errata 401; `tick` e `health` senza segreto 401; `messages`, `media/[id]`, `contacts`, API admin e API
+  collegamento senza sessione 401; pagine `whatsapp-business`, `whatsapp-business/[id]`, `contatti`,
+  `admin/whatsapp-business` e `/dashboard` 200 (il 500 delle rotte con id era solo del server di sviluppo).
+- Ritorno indietro: "Promote" del rilascio precedente `dpl_iKxL35AYLFbERPa8KinCXBLLozYs` su Vercel (le tabelle nuove
+  non disturbano il codice precedente).
+
+### A4 — Orologio n8n (istanza `automation-webwisesolutions-eu`)
+- Credenziale Header Auth `Dashboard SmartAI - CRON_SECRET (Authorization Bearer)` (`g39pz1Dy8YqvATR0`).
+- Workflow `WhatsApp dashboard - orologio (tick ogni minuto)` (`2XH7wH8OMeggBFhl`), creato da `n8n-orologio.json` con
+  il dominio di produzione, attivato dopo le prove del rilascio. Esecuzioni riuscite non salvate.
+- Ritorno indietro: disattivare il workflow.
+- Primo giro alle 21:28:34 UTC, completo in 9 secondi: invii fermi 0, eventi 0, media 0, salute "controllate 1",
+  pulizia "messaggi 0, media 0", nessun lavoro fallito.
+
+### Fuori spec — Funzioni di fatturazione eseguibili da chiunque (approvato dall'utente)
+- Trovato dagli advisor di sicurezza: `credit_minutes`, `increment_outstanding`, `deduct_outstanding`,
+  `next_invoice_number` sono SECURITY DEFINER, senza controllo del chiamante, con EXECUTE a PUBLIC/anon/authenticated:
+  con la sola chiave pubblica si potevano accreditare minuti o azzerare il debito di un cliente.
+- Tutti i chiamanti della dashboard usano la service_role (`billingApi.ts`). Applicata la migrazione
+  `20261213000200_billing_functions_server_only.sql`: EXECUTE solo a `postgres` e `service_role`. Prova: RPC
+  `next_invoice_number` con la chiave pubblica ora risponde 401.
+- Ritorno indietro: `grant execute on function ... to anon, authenticated` sulle quattro funzioni.
+
+### Prove in produzione dopo il rilascio
+- Simulatore `verify` col token giusto: 200 con la sfida (AC1). Simulatore `unknown` firmato col segreto dell'app:
+  200 `received`, contatore `phone:NOT_CONNECTED` = 1, nessuna riga in eventi, messaggi o contatti (AC2, AC8).
+- Controllo di salute sulla connessione del cliente (sola lettura su Meta, ricezione ancora `off`): `can_send`
+  LIMITED, qualità GREEN, limite TIER_250, numero CONNECTED, account APPROVED. Motivi di Meta: nome visualizzato non
+  ancora approvato, verifica dell'azienda non superata (141010); 138024 riguarda le chiamate SIP, non i messaggi.
+  Avviso aperto per il cliente: "Meta ha limitato gli invii del numero ...".
+
 ## Controlli fatti
 
 ### 2026-12-13 — Cosa registra zenith-book per i campi che non gestisce (T01, spec assunzione 13)

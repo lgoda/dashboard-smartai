@@ -15,6 +15,9 @@ T01 → T03 → T04 → T05 → T06 → T07 → T09 → T12 → T13 → T17 → 
 - T02, T14, T24: preparati e annotati in `live-changes.md` (A1, A2, A5, A6, A7), da eseguire da una persona.
 - Fuori lista: correzioni della revisione del codice e vulnerabilità preesistente su `profiles.role` (azione A0),
   descritte in `live-changes.md`.
+- Aggiornamento (sera del 2026-12-13, con autorizzazione dell'utente): applicate A0, A3 (T05), A2 (parte variabili di
+  T02), A4 (T14) e il rilascio di A6. Restano A1 (numero di prova), A5 (campi dell'app Meta), le prove dal vivo di A6
+  (T24) e A7. Dettagli in `live-changes.md`.
 
 ## Tasks
 
