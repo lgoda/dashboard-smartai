@@ -10,7 +10,7 @@ import { windowRemainingMs } from '@/app/lib/whatsappCloud/window'
  *
  * GET  ?connectionId=<id>&before=<cursore>            -> { messages, nextBefore } (cursore opaco: ora|id)
  * GET  ?connectionId=<id>&contactId=<id>&window=1      -> { windowRemainingMs }
- * POST { connectionId, contactId? | phone?, text? | template?: { name, language, variables? },
+ * POST { connectionId, contactId? | phone?, text? | template?: { id | name+language, variables? },
  *        idempotencyKey?, confirmExcluded?, test? }    -> { message, replay } | { error, code, message? }
  */
 
@@ -45,7 +45,7 @@ type SendBody = {
   contactId?: unknown
   phone?: unknown
   text?: unknown
-  template?: { name?: unknown; language?: unknown; variables?: unknown } | null
+  template?: { id?: unknown; name?: unknown; language?: unknown; variables?: unknown } | null
   idempotencyKey?: unknown
   confirmExcluded?: unknown
   test?: unknown
@@ -63,10 +63,13 @@ export async function POST(request: NextRequest) {
   const contactId = str(body.contactId)
   if (contactId && !isUuid(contactId)) return deny(404, 'Contatto non trovato.')
 
-  const template = body.template && str(body.template.name) && str(body.template.language)
+  const templateId = body.template ? str(body.template.id) : null
+  if (templateId && !isUuid(templateId)) return deny(404, 'Template non trovato.')
+  const template = body.template && (templateId || (str(body.template.name) && str(body.template.language)))
     ? {
-        name: str(body.template.name)!,
-        language: str(body.template.language)!,
+        id: templateId,
+        name: str(body.template.name),
+        language: str(body.template.language),
         variables: (Array.isArray(body.template.variables) || (body.template.variables && typeof body.template.variables === 'object')
           ? body.template.variables
           : []) as Record<string, string> | string[],

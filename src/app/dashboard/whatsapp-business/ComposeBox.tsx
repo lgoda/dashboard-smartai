@@ -5,6 +5,7 @@ import { api, ApiError, errorText } from './api'
 import { contactName, formatDuration } from './format'
 import type { ContactRef } from './types'
 import { inputClass, primaryButton } from './ui'
+import { TemplateSendBox } from './_studio/TemplateSendBox'
 
 /**
  * Messaggio di prova in testo libero. Un tentativo ha la sua chiave di idempotenza, riusata se lo stesso tentativo
@@ -23,7 +24,7 @@ function WindowNote({ windowMs, error }: { windowMs: number | null; error: strin
   if (error) return <p className="text-xs text-red-300">{error}</p>
   if (windowMs === null) return <p className="text-xs text-[var(--mute)]">Verifica della finestra di 24 ore…</p>
   if (windowMs === 0) {
-    return <p className="text-xs text-red-300">Finestra di 24 ore chiusa: il testo libero non è consentito, serve un template approvato.</p>
+    return <p className="text-xs text-red-300">Finestra di 24 ore chiusa: il testo libero non è consentito. Scegli un template approvato qui sotto.</p>
   }
   return <p className="text-xs text-[var(--mute)]">Testo libero consentito ancora per <span className="font-mono">{formatDuration(windowMs)}</span>.</p>
 }
@@ -100,18 +101,24 @@ export function ComposeBox({ connectionId, accessToken, target, onClearTarget, o
       ) : (
         <input value={phone} onChange={(e) => edit(setPhone, e.target.value)} placeholder="Numero con prefisso internazionale, es. +39 333 123 4567" className={inputClass} />
       )}
-      <textarea value={text} onChange={(e) => edit(setText, e.target.value)} rows={3} maxLength={4096} placeholder="Testo del messaggio" className={inputClass} />
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          onClick={send}
-          disabled={!ready || sending}
-          className={primaryButton}
-        >
-          {sending ? 'Invio…' : 'Invia messaggio di prova'}
-        </button>
-        {result && <p className={`text-sm ${result.ok ? 'text-[var(--text)]' : 'text-red-300'}`}>{result.text}</p>}
-      </div>
+      {blocked && target ? (
+        <TemplateSendBox connectionId={connectionId} accessToken={accessToken} target={target} onSent={onSent} />
+      ) : (
+        <>
+          <textarea value={text} onChange={(e) => edit(setText, e.target.value)} rows={3} maxLength={4096} placeholder="Testo del messaggio" className={inputClass} />
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={send}
+              disabled={!ready || sending}
+              className={primaryButton}
+            >
+              {sending ? 'Invio…' : 'Invia messaggio di prova'}
+            </button>
+            {result && <p className={`text-sm ${result.ok ? 'text-[var(--text)]' : 'text-red-300'}`}>{result.text}</p>}
+          </div>
+        </>
+      )}
     </div>
   )
 }

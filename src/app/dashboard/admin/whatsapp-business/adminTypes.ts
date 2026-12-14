@@ -23,6 +23,9 @@ export type AdminConnection = {
   failed24h: number
   eventsToReprocess: number
   eventsPending: number
+  waba_id: string
+  /** Template dell'account WhatsApp (AC42); null se lo studio non l'ha ancora mai allineato. */
+  templates: { byStatus: Record<string, number>; rejected30d: number; lastSyncAt: string | null; count: number; cap: number } | null
 }
 
 export type IgnoredRow = { day: string; target: string; count: number; last_at: string }

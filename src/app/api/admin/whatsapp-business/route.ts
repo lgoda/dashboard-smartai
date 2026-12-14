@@ -30,6 +30,38 @@ async function requireAdmin(request: NextRequest) {
 
 type Counts = { connection_id: string; failed_since: number; events_pending: number; events_failed: number }
 
+type TemplateCounts = { byStatus: Record<string, number>; rejected30d: number; lastSyncAt: string | null; count: number; cap: number }
+
+/** Template per account: per stato, rifiuti degli ultimi 30 giorni, ultimo allineamento (AC42). Letti a pagine. */
+async function templateCounts(admin: ReturnType<typeof supabaseAdmin>): Promise<Map<string, TemplateCounts>> {
+  const since = Date.now() - 30 * DAY_MS
+  const result = new Map<string, TemplateCounts>()
+  const entry = (wabaId: string) => {
+    if (!result.has(wabaId)) result.set(wabaId, { byStatus: {}, rejected30d: 0, lastSyncAt: null, count: 0, cap: 250 })
+    return result.get(wabaId) as TemplateCounts
+  }
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await admin.from('whatsapp_cloud_templates').select('waba_id, status, submitted_at').neq('status', 'deleted').order('id').range(from, from + 999)
+    if (error) throw new Error(`Cannot load WhatsApp template counts: ${error.message}`)
+    for (const row of data ?? []) {
+      const counts = entry(row.waba_id as string)
+      counts.byStatus[row.status as string] = (counts.byStatus[row.status as string] ?? 0) + 1
+      if (row.status === 'rejected' && row.submitted_at && new Date(row.submitted_at as string).getTime() >= since) counts.rejected30d++
+    }
+    if ((data ?? []).length < 1000) break
+  }
+  const { data: accounts, error } = await admin.from('whatsapp_cloud_template_accounts').select('waba_id, last_success_at, template_count, template_cap')
+  if (error) throw new Error(`Cannot load WhatsApp template accounts: ${error.message}`)
+  for (const account of accounts ?? []) {
+    Object.assign(entry(account.waba_id as string), {
+      lastSyncAt: account.last_success_at as string | null,
+      count: account.template_count as number,
+      cap: account.template_cap as number,
+    })
+  }
+  return result
+}
+
 export async function GET(request: NextRequest) {
   const auth = await requireAdmin(request)
   if ('error' in auth) return auth.error
@@ -40,7 +72,7 @@ export async function GET(request: NextRequest) {
   const [connections, counts, ignored, alerts] = await Promise.all([
     admin
       .from('whatsapp_cloud_connections')
-      .select('id, user_id, display_phone_number, verified_name, status, last_error, receiving, receiving_since, receiving_error, last_event_at, can_send, quality_rating, messaging_limit, phone_status, health_checked_at, sending_disabled_at, history_status, connected_at')
+      .select('id, user_id, waba_id, display_phone_number, verified_name, status, last_error, receiving, receiving_since, receiving_error, last_event_at, can_send, quality_rating, messaging_limit, phone_status, health_checked_at, sending_disabled_at, history_status, connected_at')
       .order('created_at', { ascending: true }),
     admin.rpc('whatsapp_cloud_admin_counts', { p_since: since }),
     admin.from('whatsapp_cloud_webhook_ignored').select('day, target, count, last_at').gte('day', new Date(Date.now() - 7 * DAY_MS).toISOString().slice(0, 10)).order('day', { ascending: false }),
@@ -55,6 +87,7 @@ export async function GET(request: NextRequest) {
 
   const owners = new Map((profiles.data ?? []).map((p) => [p.id as string, p]))
   const byConnection = new Map(((counts.data ?? []) as Counts[]).map((c) => [c.connection_id, c]))
+  const templates = await templateCounts(admin)
 
   return NextResponse.json({
     connections: (connections.data ?? []).map((c) => ({
@@ -63,6 +96,7 @@ export async function GET(request: NextRequest) {
       failed24h: Number(byConnection.get(c.id as string)?.failed_since ?? 0),
       eventsToReprocess: Number(byConnection.get(c.id as string)?.events_failed ?? 0),
       eventsPending: Number(byConnection.get(c.id as string)?.events_pending ?? 0),
+      templates: templates.get(c.waba_id as string) ?? null,
     })),
     ignored: ignored.data ?? [],
     jobs: await listJobs(admin),

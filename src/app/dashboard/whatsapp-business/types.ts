@@ -15,6 +15,9 @@ export type LogMessage = {
   origin: 'contact' | 'phone' | 'dashboard' | 'system' | 'test' | 'campaign' | 'ai'
   type: string
   body: string | null
+  /** Per i template: nome e lingua di quello inviato. */
+  details: { template?: { name?: string | null; language?: string | null } } | null
+  template_category: string | null
   status: MessageStatus
   occurred_at: string
   error_reason: string | null

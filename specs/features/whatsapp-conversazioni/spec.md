@@ -70,7 +70,7 @@ funziona comunque, senza quelle due funzioni.
 - Numero scollegato, "da ricollegare" o invii disattivati: la casella resta leggibile, l'invio è disattivato con la
   spiegazione.
 - Contatto disiscritto: il testo libero in finestra resta possibile (ha scritto lui); un template marketing è
-  bloccato; un template di servizio chiede conferma.
+  bloccato; un template di Utilità chiede conferma.
 - Allegato non ammesso per tipo o dimensione: errore prima del caricamento.
 - Media in arrivo non disponibile: segnaposto con il motivo.
 - Aggiornamento in tempo reale interrotto: la casella lo segnala e si riallinea da sola alla riconnessione, senza

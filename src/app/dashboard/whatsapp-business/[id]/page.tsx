@@ -83,15 +83,23 @@ export default function ActivityLogPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <Link href="/dashboard/whatsapp-business" className="text-sm text-[var(--mute)] hover:text-[var(--text)]">Torna a WhatsApp Business</Link>
-        <h1 className="font-display text-2xl font-bold text-[var(--text)] mt-2">Registro attività</h1>
-        {connection && (
-          <p className="text-sm text-[var(--mute)] mt-1">
-            {connection.verifiedName || connection.label || 'Numero WhatsApp'}
-            <span className="font-mono ml-2">{connection.displayPhoneNumber || connection.phoneNumberId}</span>
-          </p>
-        )}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <Link href="/dashboard/whatsapp-business" className="text-sm text-[var(--mute)] hover:text-[var(--text)]">Torna a WhatsApp Business</Link>
+          <h1 className="font-display text-2xl font-bold text-[var(--text)] mt-2">Registro attività</h1>
+          {connection && (
+            <p className="text-sm text-[var(--mute)] mt-1">
+              {connection.verifiedName || connection.label || 'Numero WhatsApp'}
+              <span className="font-mono ml-2">{connection.displayPhoneNumber || connection.phoneNumberId}</span>
+            </p>
+          )}
+        </div>
+        <Link
+          href={`/dashboard/whatsapp-business/${id}/template`}
+          className="px-3 py-1.5 rounded-lg text-sm font-medium border border-[var(--line)] text-[var(--mute)] hover:text-[var(--text)] hover:bg-[var(--surface-2)] transition-colors"
+        >
+          Template
+        </Link>
       </div>
 
       {accessToken && (

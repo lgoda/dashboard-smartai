@@ -220,7 +220,7 @@ Sicurezza e controllo
 - Numeri non italiani: la stima usa la tariffa italiana e lo dichiara.
 - Errore di parametri o di formato del template ripetuto su 3 contatti di fila: pausa automatica "configurazione del
   template", non è un problema dei contatti.
-- Template che Meta riclassifica da servizio a marketing a campagna avviata: la campagna continua, la stima e il
+- Template che Meta riclassifica da Utilità a Marketing a campagna avviata: la campagna continua, la stima e il
   conteggio usano la nuova categoria, parte un avviso sul costo.
 - File dell'intestazione scaduto su Meta a campagna in corso (dopo 30 giorni): va rinnovato in automatico prima della
   scadenza; se non si riesce, pausa automatica.
@@ -307,8 +307,8 @@ Fatti di Meta, letti sulla documentazione ufficiale il 2026-12-13 (non provati s
     non valido; numero non registrato; marketing non abilitato sull'account.
 24. Template nuovo o non verde: Meta può trattenere i messaggi per valutarne la qualità e scartarli se il riscontro è
     negativo.
-25. Prezzi per messaggio consegnato, listino Italia in vigore dal 1° ottobre 2026: marketing 0,0658 €, servizio
-    0,0248 €. Cambiano solo il primo giorno di gennaio, aprile, luglio, ottobre, con un mese di preavviso.
+25. Prezzi per messaggio consegnato, listino Italia in vigore dal 1° ottobre 2026: Marketing 0,0658 €, Utilità
+    0,0248 € (anche dentro le 24 ore). Cambiano solo il primo giorno di gennaio, aprile, luglio, ottobre, con un mese di preavviso.
 26. Un Tech Provider non ha linea di credito: Meta fattura il cliente, che deve avere un metodo di pagamento sul
     proprio account WhatsApp. Senza, gli invii falliscono con l'errore di pagamento.
 27. Meta non consegna messaggi marketing a numeri degli Stati Uniti.

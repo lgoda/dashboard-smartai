@@ -3,9 +3,14 @@
 const UNAVAILABLE = 'Servizio non disponibile al momento: riprovare tra qualche minuto.'
 const OFFLINE = 'Connessione non riuscita: verificare la rete e riprovare.'
 
-/** Errore con il testo italiano restituito dalla rotta e il suo codice, se c'e'. */
+/** Errore con il testo italiano restituito dalla rotta, il suo codice e i problemi per campo, se ci sono. */
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number, readonly code: string | null) {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string | null,
+    readonly problems: Array<{ field: string; message: string }> = [],
+  ) {
     super(message)
   }
 }
@@ -25,7 +30,8 @@ export async function api<T>(accessToken: string, path: string, options: Options
   const data = (await res.json().catch(() => null)) as Record<string, unknown> | null
   if (!res.ok) {
     const message = typeof data?.error === 'string' ? data.error : UNAVAILABLE
-    throw new ApiError(message, res.status, typeof data?.code === 'string' ? data.code : null)
+    const problems = Array.isArray(data?.problems) ? (data.problems as Array<{ field: string; message: string }>) : []
+    throw new ApiError(message, res.status, typeof data?.code === 'string' ? data.code : null, problems)
   }
   return data as T
 }

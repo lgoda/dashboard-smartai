@@ -1,7 +1,7 @@
 /** Classi e piccoli pezzi comuni alle pagine WhatsApp Business. */
 
 export const inputClass =
-  'w-full px-3 py-2 bg-[var(--ink)] border border-[var(--line)] rounded-lg text-sm text-[var(--text)] placeholder-[var(--mute-2)] focus:outline-none focus:border-[var(--amber)]'
+  'w-full px-3 py-2 bg-[var(--ink)] border border-[var(--line)] rounded-lg text-sm text-[var(--text)] placeholder-[var(--mute-2)] focus:outline-none focus:border-[var(--amber)] disabled:opacity-60 disabled:cursor-not-allowed'
 
 export const primaryButton =
   'px-4 py-2 rounded-lg text-sm font-semibold bg-[var(--amber)] text-[#1e293b] hover:bg-[var(--amber-deep)] disabled:opacity-40 transition-colors'

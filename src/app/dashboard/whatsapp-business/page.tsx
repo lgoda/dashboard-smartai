@@ -101,6 +101,7 @@ export default function WhatsAppBusinessPage() {
                   <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${STATUS_LABEL[c.status].className}`}>
                     {STATUS_LABEL[c.status].text}
                   </span>
+                  <Link href={`/dashboard/whatsapp-business/${c.id}/template`} className={secondaryLink}>Template</Link>
                   <Link href={`/dashboard/whatsapp-business/${c.id}`} className={secondaryLink}>Registro attività</Link>
                 </div>
               </div>

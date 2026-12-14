@@ -10,6 +10,7 @@ const JOB_NAMES: Record<string, string> = {
   media: 'Scaricamento file',
   stale_sends: 'Invii senza esito',
   health: 'Controllo dei numeri',
+  templates: 'Allineamento dei template',
   cleanup: 'Pulizia giornaliera',
 }
 

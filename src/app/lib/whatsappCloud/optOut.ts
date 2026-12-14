@@ -3,7 +3,10 @@
  * e' una disiscrizione. Puro: nessun accesso a rete o database.
  */
 
-export const DEFAULT_OPTOUT_KEYWORDS = ['STOP', 'BASTA', 'CANCELLAMI', 'DISISCRIVIMI', 'NON SCRIVETEMI', 'UNSUBSCRIBE']
+import { OPTOUT_LABEL } from './templateContent'
+
+/** Comprende la scritta del pulsante di disiscrizione dei template dello studio (spec template, Assumption 9). */
+export const DEFAULT_OPTOUT_KEYWORDS = ['STOP', 'BASTA', 'CANCELLAMI', 'DISISCRIVIMI', 'NON SCRIVETEMI', 'UNSUBSCRIBE', OPTOUT_LABEL]
 
 export const DEFAULT_OPTOUT_CONFIRMATION = 'Richiesta ricevuta: da ora non riceverà più messaggi promozionali da questo numero.'
 

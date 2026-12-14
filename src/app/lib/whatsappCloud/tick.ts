@@ -10,6 +10,7 @@ import { checkDueConnections } from './healthCheck'
 import { processEvents } from './ingest'
 import { downloadPendingMedia } from './media'
 import { runRetention } from './retention'
+import { syncDueAccounts } from './templateSync'
 
 const STALE_SENDING_MS = 2 * 60 * 1000
 const STALE_REASON = 'Meta non ha confermato in tempo: non è certo che il messaggio sia partito. Non viene ritentato.'
@@ -66,6 +67,7 @@ export async function runTick(admin: SupabaseClient) {
     }),
     await runJob(admin, 'media', async () => `scaricati ${await downloadPendingMedia(admin, { deadline: until(45), limit: 10 })}`),
     await runJob(admin, 'health', async () => `controllate ${await checkDueConnections(admin, { deadline: until(40), limit: 10 })}`),
+    await runJob(admin, 'templates', async () => `allineati ${await syncDueAccounts(admin, { deadline: until(45), limit: 10 })}`),
   ]
   if (await cleanupDue(admin)) {
     results.push(

@@ -1,3 +1,4 @@
+import { CATEGORY_LABELS } from '@/app/lib/whatsappCloud/templateContent'
 import { contactName, formatDateTime } from './format'
 import { MediaButton } from './MediaButton'
 import { mediaOf, originLabel, STATUS, typeLabel } from './messageLabels'
@@ -17,11 +18,18 @@ function StatusChip({ m }: { m: LogMessage }) {
   )
 }
 
+/** "Template «nome» · Marketing": quale template e' partito e con che categoria (AC36). */
+function templateLabel(m: LogMessage) {
+  const name = m.details?.template?.name
+  const category = m.template_category ? CATEGORY_LABELS[m.template_category] ?? m.template_category : null
+  return [`${typeLabel(m.type)}${name ? ` «${name}»` : ''}`, category].filter(Boolean).join(' · ')
+}
+
 function Content({ m }: { m: LogMessage }) {
   const typed = m.type !== 'text'
   return (
     <p className={`text-sm whitespace-pre-wrap break-words ${m.deleted_at ? 'text-[var(--mute)] line-through' : 'text-[var(--text)]'}`}>
-      {typed && <span className="text-xs text-[var(--mute)] mr-2">[{typeLabel(m.type)}]</span>}
+      {typed && <span className="text-xs text-[var(--mute)] mr-2">[{m.type === 'template' ? templateLabel(m) : typeLabel(m.type)}]</span>}
       {m.body || (!typed && <span className="text-[var(--mute)]">Messaggio senza testo</span>)}
     </p>
   )

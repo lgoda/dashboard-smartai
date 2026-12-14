@@ -14,7 +14,7 @@ import { lastInboundAt, MESSAGE_VIEW_COLUMNS } from './messages'
 import { classifyMetaError } from './metaErrors'
 import { onlyDigits, toE164 } from './phone'
 import { connectionLabel, connectionToken, loadConnection, markReauth, type ServerConnection } from './serverConnection'
-import { prepareTemplate, type TemplateVariables } from './templateSend'
+import { prepareTemplate, type TemplateChoice } from './templateSend'
 import { windowRemainingMs } from './window'
 
 export type SendOrigin = 'dashboard' | 'system' | 'test' | 'ai' | 'campaign'
@@ -25,7 +25,7 @@ export type SendInput = {
   contactId?: string | null
   phone?: string | null
   text?: string | null
-  template?: { name: string; language: string; variables?: TemplateVariables } | null
+  template?: TemplateChoice | null
   origin: SendOrigin
   idempotencyKey?: string | null
   createdBy?: string | null
@@ -39,8 +39,29 @@ export type SendOutcome =
 
 const MAX_TEXT = 4096
 const UNCERTAIN = 'Meta non ha risposto in tempo: non è certo che il messaggio sia partito. Non viene ritentato.'
+/** Prove di template per numero in un'ora: la prova non deve diventare un canale di invio (AC31). */
+const TEST_TEMPLATES_PER_HOUR = 10
+const HOUR_MS = 60 * 60 * 1000
 
 const blocked = (status: number, code: string, error: string): SendOutcome => ({ ok: false, status, code, error })
+
+/** Undicesima prova nell'ultima ora: bloccata, con l'ora da cui si potra' riprovare. */
+async function testLimitBlock(admin: SupabaseClient, connectionId: string): Promise<SendOutcome | null> {
+  const { data, error } = await admin
+    .from('whatsapp_cloud_messages')
+    .select('created_at')
+    .eq('connection_id', connectionId)
+    .eq('origin', 'test')
+    .eq('type', 'template')
+    .gt('created_at', new Date(Date.now() - HOUR_MS).toISOString())
+    .order('created_at', { ascending: true })
+  if (error) throw new Error(`Cannot count WhatsApp test messages: ${error.message}`)
+  const rows = data ?? []
+  if (rows.length < TEST_TEMPLATES_PER_HOUR) return null
+  const nextAt = new Date(new Date(rows[rows.length - TEST_TEMPLATES_PER_HOUR].created_at as string).getTime() + HOUR_MS)
+  const time = new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(nextAt)
+  return blocked(429, 'test_limit', `Hai già fatto ${TEST_TEMPLATES_PER_HOUR} prove nell'ultima ora con questo numero: potrai riprovare dalle ${time}.`)
+}
 
 function connectionBlock(connection: ServerConnection | null, userId: string): SendOutcome | null {
   if (!connection || connection.user_id !== userId) return blocked(404, 'connection_not_found', 'Numero non trovato.')
@@ -109,22 +130,29 @@ export async function sendMessage(admin: SupabaseClient, input: SendInput): Prom
   let body: string
   let category: string | null = null
   let metaPayload: Record<string, unknown>
+  let details: Record<string, unknown> = {}
   if (input.template) {
-    const prepared = await prepareTemplate(token, connection.waba_id, input.template.name, input.template.language, input.template.variables ?? [])
+    if (input.origin === 'test') {
+      const limit = await testLimitBlock(admin, connection.id)
+      if (limit) return limit
+    }
+    const contactName = recipient.display_name ?? recipient.profile_name
+    const prepared = await prepareTemplate(admin, token, connection.waba_id, input.template, contactName)
     if (!prepared.ok) {
       if (prepared.graphError?.metaCode === 190) await markReauth(admin, connection)
       return blocked(prepared.status, prepared.code, prepared.error)
     }
     if (excluded && prepared.category === 'MARKETING') {
-      return blocked(409, 'excluded_marketing', 'Il contatto è nella lista di esclusione: i template promozionali sono bloccati.')
+      return blocked(409, 'excluded_marketing', 'Il contatto è nella lista di esclusione: i template Marketing sono bloccati.')
     }
     if (excluded && !input.confirmExcluded) {
-      return blocked(409, 'confirm_excluded', 'Il contatto è nella lista di esclusione: confermare che il messaggio è di servizio per inviarlo.')
+      return blocked(409, 'confirm_excluded', 'Il contatto è nella lista di esclusione: confermare che il messaggio è di Utilità per inviarlo.')
     }
     type = 'template'
     body = prepared.text
     category = prepared.category
     metaPayload = { type: 'template', template: prepared.payload }
+    details = { template: { id: prepared.templateId, name: prepared.name, language: prepared.language } }
   } else {
     const text = (input.text ?? '').trim()
     if (!text) return blocked(400, 'empty_text', 'Il messaggio è vuoto.')
@@ -148,7 +176,7 @@ export async function sendMessage(admin: SupabaseClient, input: SendInput): Prom
       idempotency_key: input.idempotencyKey ?? null,
       type,
       body,
-      details: input.template ? { template: { name: input.template.name, language: input.template.language } } : {},
+      details,
       template_category: category,
       status: 'sending',
       created_by: input.createdBy ?? null,

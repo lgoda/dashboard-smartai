@@ -49,6 +49,7 @@ const REASONS: Record<number, string> = {
   131056: 'Troppi messaggi allo stesso contatto in poco tempo: riprovare più tardi.',
   131057: "L'account WhatsApp è in manutenzione: riprovare più tardi.",
   131062: 'Questo messaggio non si può inviare a un contatto senza numero di telefono.',
+  131063: "Meta non consente a questo account WhatsApp di inviare template Marketing dalla Cloud API: controlla in WhatsApp Manager che i messaggi di marketing siano attivi, oppure usa un template di Utilità.",
   132000: 'Il numero di variabili non corrisponde al template.',
   132001: 'Il template non esiste o non è ancora approvato da Meta.',
   132005: 'Il testo del template con le variabili supera la lunghezza consentita.',

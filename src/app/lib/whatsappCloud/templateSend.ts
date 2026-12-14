@@ -1,98 +1,120 @@
 /**
- * Invio di un template gia' approvato su Meta, senza registro locale (arriva con la fase dei template): categoria
- * e struttura si leggono da Meta al momento dell'invio. In questa fase solo variabili del corpo; intestazioni con
- * dati o media e pulsanti con indirizzo variabile restano alla fase dei template.
+ * Preparazione dell'invio di un template (TD6). Stato e struttura si leggono da Meta al momento dell'invio, che e' la
+ * verita' (AC35); contenuto, valori di riserva e file dell'intestazione vengono dal registro dello studio. Costruisce
+ * intestazione (testo o file), corpo, fine variabile dell'indirizzo e dato delle risposte rapide, e il testo
+ * effettivamente inviato per l'archivio.
  */
 
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { graphFetch, type GraphError } from './graph'
-
-type Component = { type?: string; format?: string; text?: string; buttons?: Array<{ type?: string; url?: string }> }
-
-type MetaTemplate = {
-  name: string
-  language: string
-  status: string
-  category: string
-  parameter_format?: 'POSITIONAL' | 'NAMED'
-  components?: Component[]
-}
+import { isMediaHeader, mediaFits, type MediaKind } from './templateContent'
+import { SEND_LINK_SECONDS, signedLink } from './templateMedia'
+import { cleanParameter, contentFromMeta, sendComponents, sendSlots, unsupportedReason, variableNameFor, type MetaTemplate } from './templateModel'
+import { loadTemplate, type TemplateRow } from './templates'
 
 export type TemplateVariables = Record<string, string> | string[]
+
+/** Il template da inviare: dal registro (`id`) o, come nella fase 1, per nome e lingua. */
+export type TemplateChoice = { id?: string | null; name?: string | null; language?: string | null; variables?: TemplateVariables }
 
 export type PreparedTemplate =
   | {
       ok: true
       category: string
       text: string
+      templateId: string | null
+      name: string
+      language: string
       payload: { name: string; language: { code: string }; components?: unknown[] }
     }
   | { ok: false; status: number; code: string; error: string; graphError?: GraphError }
 
-const PLACEHOLDER = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g
+type ListedForSend = MetaTemplate & { status: string; category: string }
 
-function placeholders(text: string): string[] {
-  return [...text.matchAll(PLACEHOLDER)].map((match) => match[1])
-}
-
-function valueFor(variables: TemplateVariables, name: string): string {
-  const raw = Array.isArray(variables) ? variables[Number(name) - 1] : variables[name]
-  // Le variabili arrivano dal corpo della richiesta: un numero o un valore assente diventano testo.
-  return String(raw ?? '').replace(/\s+/g, ' ').trim()
-}
-
-function unsupported(components: Component[]): boolean {
-  return components.some(
-    (c) =>
-      (c.type === 'HEADER' && (c.format !== 'TEXT' || placeholders(c.text ?? '').length > 0)) ||
-      (c.type === 'BUTTONS' && (c.buttons ?? []).some((b) => (b.url ?? '').includes('{{') || b.type === 'COPY_CODE' || b.type === 'OTP'))
-  )
-}
+const fail = (status: number, code: string, error: string, graphError?: GraphError): PreparedTemplate => ({ ok: false, status, code, error, graphError })
 
 async function findTemplate(token: string, wabaId: string, name: string, language: string) {
-  const result = await graphFetch<{ data?: MetaTemplate[] }>(`/${wabaId}/message_templates`, {
+  const result = await graphFetch<{ data?: ListedForSend[] }>(`/${wabaId}/message_templates`, {
     token,
-    query: { name, fields: 'name,language,status,category,parameter_format,components', limit: '50' },
+    query: { name, fields: 'id,name,language,status,category,parameter_format,components', limit: '50' },
   })
   if (!result.ok) return result
-  const template = (result.data.data ?? []).find((t) => t.name === name && t.language === language) ?? null
-  return { ok: true as const, data: template }
+  return { ok: true as const, data: (result.data.data ?? []).find((t) => t.name === name && t.language === language) ?? null }
+}
+
+/** I valori come li manda il chiamante, per nome di variabile dello studio (le chiavi numeriche sono del corpo). */
+function valuesByName(variables: TemplateVariables | undefined): Record<string, string> {
+  if (!variables) return {}
+  const entries = Array.isArray(variables) ? variables.map((value, index) => [String(index + 1), value] as const) : Object.entries(variables)
+  return Object.fromEntries(entries.map(([key, value]) => [/^\d+$/.test(key) ? variableNameFor('body', key) : key, String(value ?? '')]))
+}
+
+async function registryRow(admin: SupabaseClient, wabaId: string, choice: TemplateChoice): Promise<TemplateRow | null> {
+  if (choice.id) return loadTemplate(admin, wabaId, choice.id)
+  if (!choice.name || !choice.language) return null
+  const { data, error } = await admin
+    .from('whatsapp_cloud_templates')
+    .select('id')
+    .eq('waba_id', wabaId)
+    .eq('name', choice.name)
+    .eq('language', choice.language)
+    .neq('status', 'deleted')
+    .maybeSingle()
+  if (error) throw new Error(`Cannot load WhatsApp template: ${error.message}`)
+  return data ? loadTemplate(admin, wabaId, data.id as string) : null
 }
 
 export async function prepareTemplate(
+  admin: SupabaseClient,
   token: string,
   wabaId: string,
-  name: string,
-  language: string,
-  variables: TemplateVariables
+  choice: TemplateChoice,
+  contactName: string | null
 ): Promise<PreparedTemplate> {
+  const row = await registryRow(admin, wabaId, choice)
+  if (choice.id && !row) return fail(404, 'template_not_found', 'Template non trovato.')
+  const name = row?.name ?? choice.name
+  const language = row?.language ?? choice.language
+  if (!name || !language) return fail(409, 'template_not_sent', 'Il template non è ancora stato mandato a Meta.')
+
   const found = await findTemplate(token, wabaId, name, language)
-  if (!found.ok) return { ok: false, status: 502, code: 'template_lookup_failed', error: 'Non sono riuscito a leggere il template da Meta.', graphError: found.error }
+  if (!found.ok) return fail(502, 'template_lookup_failed', 'Non sono riuscito a leggere il template da Meta.', found.error)
   const template = found.data
-  if (!template) return { ok: false, status: 404, code: 'template_not_found', error: 'Il template non esiste in questa lingua sul numero scelto.' }
-  if (template.status !== 'APPROVED') return { ok: false, status: 409, code: 'template_not_approved', error: 'Il template non è approvato da Meta.' }
+  if (!template) return fail(404, 'template_not_found', 'Il template non esiste su Meta in questa lingua.')
+  if (template.status !== 'APPROVED') return fail(409, 'template_not_approved', 'Il template non è approvato da Meta in questo momento: non si può inviare.')
+  const reason = unsupportedReason(template)
+  if (reason) return fail(409, 'template_unsupported', reason)
 
-  const components = template.components ?? []
-  if (unsupported(components)) {
-    return { ok: false, status: 409, code: 'template_unsupported', error: "Questo template ha un'intestazione o pulsanti con dati: si potrà inviare con la gestione dei template." }
-  }
-  const bodyText = components.find((c) => c.type === 'BODY')?.text ?? ''
-  const names = placeholders(bodyText)
-  const values = names.map((n) => valueFor(variables, n))
-  if (values.some((v) => v === '')) {
-    return { ok: false, status: 400, code: 'empty_variable', error: 'Una variabile del template è vuota: compilarla prima di inviare.' }
+  const content = row?.content ?? contentFromMeta(template)
+  const given = valuesByName(choice.variables)
+  const values: Record<string, string> = {}
+  for (const slot of sendSlots(content)) {
+    const value = cleanParameter(given[slot.name] ?? '') || (slot.source === 'contact_name' ? cleanParameter(contactName ?? '') : '') || cleanParameter(slot.fallback)
+    if (!value) return fail(400, 'empty_variable', `Manca il valore di «${slot.label}»: compilalo prima di inviare.`)
+    values[slot.name] = value
   }
 
-  const named = template.parameter_format === 'NAMED'
-  const parameters = names.map((n, i) => (named ? { type: 'text', parameter_name: n, text: values[i] } : { type: 'text', text: values[i] }))
-  const text = names.reduce((acc, n, i) => acc.replace(new RegExp(`\\{\\{\\s*${n}\\s*\\}\\}`, 'g'), () => values[i]), bodyText)
+  let media = null
+  if (isMediaHeader(content.header)) {
+    if (!row?.media_path || !mediaFits(content.header, row.media_mime)) {
+      return fail(409, 'media_missing', "Il template ha un file nell'intestazione: caricalo nello studio prima di inviare.")
+    }
+    media = { kind: content.header.type as MediaKind, link: await signedLink(admin, row.media_path, SEND_LINK_SECONDS), filename: row.media_name }
+  }
+
+  const built = sendComponents(template, content, values, media)
+  const empty = built.components.some((component) =>
+    ((component.parameters as Array<{ type: string; text?: string }>) ?? []).some((p) => p.type === 'text' && !p.text)
+  )
+  if (empty) return fail(400, 'empty_variable', 'Una variabile del template è vuota: compilala prima di inviare.')
+
   return {
     ok: true,
     category: template.category,
-    text,
-    payload: {
-      name: template.name,
-      language: { code: template.language },
-      ...(parameters.length > 0 ? { components: [{ type: 'body', parameters }] } : {}),
-    },
+    text: built.text,
+    templateId: row?.id ?? null,
+    name,
+    language,
+    payload: { name, language: { code: language }, ...(built.components.length ? { components: built.components } : {}) },
   }
 }
