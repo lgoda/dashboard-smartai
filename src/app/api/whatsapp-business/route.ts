@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { supabaseAdmin } from '@/app/lib/supabaseAdmin'
-import { listConnections } from '@/app/lib/whatsappCloud/connections'
+import { getConnection, listConnections } from '@/app/lib/whatsappCloud/connections'
+import { disconnectConnection } from '@/app/lib/whatsappCloud/disconnect'
 import { completeOnboarding } from '@/app/lib/whatsappCloud/onboarding'
+import { isUuid } from '@/app/lib/whatsappCloud/routeAuth'
+import { loadConnection } from '@/app/lib/whatsappCloud/serverConnection'
 import type { SignupResult } from '@/app/lib/whatsappCloud/embeddedSignup'
 
 export const runtime = 'nodejs'
@@ -41,6 +44,15 @@ function isSignup(value: unknown): value is SignupResult {
   return !!s && typeof s.code === 'string' && typeof s.phoneNumberId === 'string' && typeof s.wabaId === 'string'
 }
 
+/** Scollega un numero del cliente: solo il proprietario, e la risposta e' la connessione aggiornata. */
+async function disconnect(userId: string, connectionId: unknown) {
+  const admin = supabaseAdmin()
+  const connection = isUuid(connectionId) ? await loadConnection(admin, connectionId) : null
+  if (!connection || connection.user_id !== userId) return NextResponse.json({ error: 'Numero non trovato.' }, { status: 404 })
+  await disconnectConnection(admin, connection)
+  return NextResponse.json({ connection: await getConnection(admin, userId, connection.id) })
+}
+
 export async function GET(request: NextRequest) {
   const auth = await authorize(request)
   if ('error' in auth) return auth.error
@@ -53,12 +65,13 @@ export async function POST(request: NextRequest) {
   if ('error' in auth) return auth.error
 
   const body = (await request.json().catch(() => null)) as
-    | { action?: string; signup?: unknown; step?: unknown; detail?: unknown }
+    | { action?: string; signup?: unknown; step?: unknown; detail?: unknown; connectionId?: unknown }
     | null
   if (body?.action === 'trace') {
     console.info(`[whatsapp-business] traccia (utente ${auth.userId}): ${String(body.step).slice(0, 60)} | ${String(body.detail ?? '').slice(0, 300)}`)
     return new NextResponse(null, { status: 204 })
   }
+  if (body?.action === 'disconnect') return disconnect(auth.userId, body.connectionId)
   if (body?.action !== 'complete' || !isSignup(body.signup)) {
     console.warn(`[whatsapp-business] completamento rifiutato (utente ${auth.userId}): corpo non valido, campi ${Object.keys(body?.signup ?? {}).join(', ')}`)
     return NextResponse.json({ error: 'Richiesta non valida.' }, { status: 400 })

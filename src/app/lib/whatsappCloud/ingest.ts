@@ -12,7 +12,10 @@ import type { WebhookItem } from './webhookItems'
 
 type ConnectionRef = { id: string; user_id: string; status: string; waba_id: string; phone_number_id: string; created_at: string }
 
-/** Per ogni numero (o account) la connessione: vince quella attiva, poi la piu' recente. */
+/**
+ * Per ogni numero (o account) la connessione: vince quella attiva, poi la piu' recente. Un numero scollegato non
+ * archivia piu' nulla: i suoi eventi finiscono tra gli ignorati.
+ */
 async function connectionsFor(admin: SupabaseClient, items: WebhookItem[]) {
   const phones = [...new Set(items.map((i) => i.phoneNumberId).filter((v): v is string => !!v))]
   const wabas = [...new Set(items.filter((i) => !i.phoneNumberId).map((i) => i.wabaId))]
@@ -24,7 +27,7 @@ async function connectionsFor(admin: SupabaseClient, items: WebhookItem[]) {
       .select('id, user_id, status, waba_id, phone_number_id, created_at')
       .in(column, values)
     if (error) throw new Error(`Cannot load WhatsApp connections: ${error.message}`)
-    rows.push(...((data ?? []) as ConnectionRef[]))
+    rows.push(...((data ?? []) as ConnectionRef[]).filter((r) => r.status !== 'disconnected'))
   }
   const rank = (r: ConnectionRef) => `${r.status === 'active' ? 1 : 0}${r.created_at}`
   const pick = (matches: ConnectionRef[]) => matches.sort((a, b) => rank(b).localeCompare(rank(a)))[0] ?? null

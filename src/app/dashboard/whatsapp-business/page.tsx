@@ -9,6 +9,7 @@ import { AlertsPanel } from './AlertsPanel'
 import { api, errorText } from './api'
 import { ConnectButton } from './ConnectButton'
 import { ConnectionStatus } from './ConnectionStatus'
+import { DisconnectControl } from './DisconnectControl'
 
 const STATUS_LABEL: Record<ConnectionView['status'], { text: string; className: string }> = {
   active: { text: 'Collegato', className: 'bg-[#22C55E]/15 text-[#22C55E] border-[#22C55E]/30' },
@@ -105,7 +106,8 @@ export default function WhatsAppBusinessPage() {
                   <Link href={`/dashboard/whatsapp-business/${c.id}`} className={secondaryLink}>Registro attività</Link>
                 </div>
               </div>
-              <ConnectionStatus c={c} />
+              {c.status !== 'disconnected' && <ConnectionStatus c={c} />}
+              {accessToken && <DisconnectControl c={c} accessToken={accessToken} onDone={() => load()} />}
             </div>
           ))
         )}
