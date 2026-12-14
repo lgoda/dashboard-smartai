@@ -52,6 +52,21 @@ umana).
   `next_invoice_number` con la chiave pubblica ora risponde 401.
 - Ritorno indietro: `grant execute on function ... to anon, authenticated` sulle quattro funzioni.
 
+### Fuori spec — Rotazione di CRON_SECRET (approvata dall'utente, 2026-12-14)
+- Prima: `CRON_SECRET` di produzione era `test-secret-123`, scritto in chiaro nei nodi dei workflow n8n
+  `Billing — Sync Retell` (`ctSdXh5mHlnBH7PK`) e `Billing — Genera Fatture Postpaid (daily)` (`fEfRM6SeKeu97LgS`).
+  Rotte protette: `billing/sync-retell`, `billing/admin/invoices/generate-monthly`, `campaigns/process`,
+  `whatsapp-business/tick`, `whatsapp-business/health`. Nei log degli ultimi 3 giorni le chiamava solo n8n.
+- Nuovo valore casuale di 64 caratteri esadecimali, generato in un file temporaneo poi cancellato: aggiornato su
+  Vercel (Production e Preview) con la CLI, entrato in uso col rilascio `dpl_J6aRzc55XACWm5r7iMEPEJ5nwp2A`.
+- n8n (`automation-webwisesolutions-eu`): credenziale `g39pz1Dy8YqvATR0` (Authorization Bearer, orologio) aggiornata;
+  nuova credenziale `3SX0ggbEHxhSHHr5` (`x-cron-secret`) usata dai due workflow di fatturazione al posto del valore
+  scritto nel nodo. Nei due workflow i nodi non avevano `typeVersion`: impostate le versioni coerenti coi parametri
+  (Schedule 1.2, HTTP 4.2, IF 2, NoOp 1).
+- Verifica: il vecchio segreto riceve 401 su `tick` e `health`; giri successivi di orologio e `sync-retell` riusciti
+  col nuovo. Il workflow delle fatture usa la stessa credenziale e la stessa intestazione di `sync-retell`.
+- Ritorno indietro: ripristinare il valore precedente su Vercel e nelle credenziali, poi ridistribuire.
+
 ### Prove in produzione dopo il rilascio
 - Simulatore `verify` col token giusto: 200 con la sfida (AC1). Simulatore `unknown` firmato col segreto dell'app:
   200 `received`, contatore `phone:NOT_CONNECTED` = 1, nessuna riga in eventi, messaggi o contatti (AC2, AC8).
