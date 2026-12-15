@@ -5,9 +5,10 @@ import { createCampaign, listCampaigns } from '@/app/lib/whatsappCloud/campaigns
 import { deny, sessionUserId } from '@/app/lib/whatsappCloud/routeAuth'
 
 /**
- * Le campagne WhatsApp dirette dell'utente. Senza numeri collegati l'elenco e' vuoto.
+ * Le campagne WhatsApp dirette dell'utente. `hasService` dice se mostrare la scelta del canale anche senza un numero
+ * attivo, con il motivo per cui non si puo' scegliere.
  *
- * GET                          -> { campaigns: [{ campaign, stats, number }], connections: [{ id, label, name }] }
+ * GET                          -> { campaigns: [{ campaign, stats, number }], connections: [{ id, label, name }], hasService }
  * POST { name, connectionId }  -> { campaign } (201), in bozza
  */
 
@@ -18,8 +19,13 @@ export async function GET(request: NextRequest) {
   const userId = await sessionUserId(request)
   if (!userId) return deny(401, 'Sessione non valida.')
   const admin = supabaseAdmin()
-  const [campaigns, connections] = await Promise.all([listCampaigns(admin, userId), activeConnections(admin, userId)])
-  return NextResponse.json({ campaigns, connections })
+  const [campaigns, connections, services] = await Promise.all([
+    listCampaigns(admin, userId),
+    activeConnections(admin, userId),
+    admin.from('user_services').select('has_whatsapp_business').eq('user_id', userId).maybeSingle(),
+  ])
+  if (services.error) throw new Error(`Cannot read user services: ${services.error.message}`)
+  return NextResponse.json({ campaigns, connections, hasService: !!services.data?.has_whatsapp_business })
 }
 
 export async function POST(request: NextRequest) {

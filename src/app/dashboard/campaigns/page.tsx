@@ -35,6 +35,7 @@ type Campaign = {
 type DirectList = {
   campaigns: Array<{ campaign: CampaignRow; stats: CampaignStats; number: string }>
   connections: Array<{ id: string; label: string; name: string | null }>
+  hasService: boolean
 }
 
 type Channel = 'crm' | 'direct'
@@ -77,7 +78,7 @@ export default function CampaignsPage() {
   })
   const [isSaving, setIsSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
-  const [direct, setDirect] = useState<DirectList>({ campaigns: [], connections: [] })
+  const [direct, setDirect] = useState<DirectList>({ campaigns: [], connections: [], hasService: false })
   const [channel, setChannel] = useState<Channel>('crm')
   const [directConnection, setDirectConnection] = useState('')
 
@@ -261,21 +262,27 @@ export default function CampaignsPage() {
             </div>
             <div className="p-6 space-y-4">
               {formError && <div className="p-3 bg-red-500/20 text-red-400 border border-red-500/30 rounded-lg text-sm">{formError}</div>}
-              {direct.connections.length > 0 && (
+              {(direct.hasService || direct.connections.length > 0) && (
                 <fieldset>
                   <legend className="block text-sm font-medium text-gray-300 mb-1">Come inviare</legend>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {([
-                      ['crm', 'Tramite CRM', 'Il CRM invia con i suoi workflow.'],
-                      ['direct', 'WhatsApp diretto', 'La dashboard invia dal tuo numero WhatsApp Business, con un template approvato.'],
-                    ] as Array<[Channel, string, string]>).map(([value, title, text]) => (
-                      <button key={value} type="button" aria-pressed={channel === value} onClick={() => setChannel(value)}
-                        className={`text-left p-3 rounded-lg border transition-colors ${channel === value ? 'border-[#F59E0B] bg-[#F59E0B]/10' : 'border-[var(--line)] hover:border-gray-500'}`}>
+                      ['crm', 'Tramite CRM', 'Il CRM invia con i suoi workflow.', false],
+                      ['direct', 'WhatsApp diretto', 'La dashboard invia dal tuo numero WhatsApp Business, con un template approvato.', direct.connections.length === 0],
+                    ] as Array<[Channel, string, string, boolean]>).map(([value, title, text, off]) => (
+                      <button key={value} type="button" aria-pressed={channel === value} disabled={off} onClick={() => setChannel(value)}
+                        className={`text-left p-3 rounded-lg border transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${channel === value ? 'border-[#F59E0B] bg-[#F59E0B]/10' : 'border-[var(--line)] hover:border-gray-500'}`}>
                         <span className={`block text-sm font-semibold ${channel === value ? 'text-[#F59E0B]' : 'text-white'}`}>{title}</span>
                         <span className="block text-xs text-gray-400 mt-0.5">{text}</span>
                       </button>
                     ))}
                   </div>
+                  {direct.connections.length === 0 && (
+                    <p className="text-xs text-yellow-200 mt-2">
+                      Per una campagna WhatsApp diretta serve un numero collegato e attivo: il tuo non lo è.{' '}
+                      <Link href="/dashboard/whatsapp-business" className="underline">Ricollegalo da WhatsApp Business</Link>.
+                    </p>
+                  )}
                 </fieldset>
               )}
               <div>
