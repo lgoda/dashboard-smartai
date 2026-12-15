@@ -7,6 +7,7 @@ import type { AdminView, JobRow } from './adminTypes'
 const JOB_NAMES: Record<string, string> = {
   tick: "Giro dell'orologio",
   events: 'Elaborazione eventi',
+  campaigns: 'Invio delle campagne',
   media: 'Scaricamento file',
   stale_sends: 'Invii senza esito',
   health: 'Controllo dei numeri',

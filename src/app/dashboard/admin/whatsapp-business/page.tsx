@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/app/components/AuthProvider'
 import { api, errorText } from '@/app/dashboard/whatsapp-business/api'
 import { ErrorBox, secondaryButton } from '@/app/dashboard/whatsapp-business/ui'
+import { AdminCampaignsTable } from './AdminCampaignsTable'
 import { AdminConnectionsTable } from './AdminConnectionsTable'
 import { AdminHealth } from './AdminHealth'
 import type { AdminAction, AdminConnection, AdminView } from './adminTypes'
@@ -86,6 +87,10 @@ export default function AdminWhatsAppPage() {
           <div className="space-y-3">
             <h2 className="font-display text-lg font-semibold text-[var(--text)]">Connessioni (<span className="font-mono">{view.connections.length}</span>)</h2>
             <AdminConnectionsTable connections={view.connections} busy={busy} onAction={act} />
+          </div>
+          <div className="space-y-3">
+            <h2 className="font-display text-lg font-semibold text-[var(--text)]">Campagne dirette (<span className="font-mono">{view.campaigns.length}</span>)</h2>
+            <AdminCampaignsTable campaigns={view.campaigns} engine={view.jobs.find((j) => j.name === 'campaigns')} />
           </div>
         </>
       )}

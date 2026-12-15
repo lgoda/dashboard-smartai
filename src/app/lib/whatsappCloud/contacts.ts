@@ -4,6 +4,7 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { eraseRecipients } from './campaignRecipients'
 import { linkExclusionIdentity } from './exclusions'
 import { onlyDigits } from './phone'
 
@@ -135,14 +136,16 @@ async function eraseInboxEvents(admin: SupabaseClient, userId: string, contact: 
 }
 
 /**
- * Cancella i dati di un contatto: file dei media, eventi grezzi d'ingresso, poi anagrafica (messaggi e media
- * seguono in cascata). L'eventuale esclusione resta: e' il dato minimo per continuare a escluderlo.
+ * Cancella i dati di un contatto: file dei media, eventi grezzi d'ingresso, righe nelle code delle campagne, poi
+ * anagrafica (messaggi e media seguono in cascata). L'eventuale esclusione resta: e' il dato minimo per continuare a
+ * escluderlo.
  */
 export async function eraseContact(admin: SupabaseClient, userId: string, contactId: string): Promise<boolean> {
   const contact = await getContact(admin, userId, contactId)
   if (!contact) return false
   await removeStoredFiles(admin, await contactFilePaths(admin, userId, contactId))
   await eraseInboxEvents(admin, userId, contact)
+  if (contact.phone_e164) await eraseRecipients(admin, userId, contact.phone_e164)
   const { error: deleteError } = await admin.from('whatsapp_cloud_contacts').delete().eq('id', contactId).eq('user_id', userId)
   if (deleteError) throw new Error(`Cannot delete WhatsApp contact: ${deleteError.message}`)
   return true

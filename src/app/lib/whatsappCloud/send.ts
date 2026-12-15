@@ -31,6 +31,8 @@ export type SendInput = {
   createdBy?: string | null
   /** Conferma esplicita per un template non marketing verso un contatto escluso. */
   confirmExcluded?: boolean
+  /** La campagna diretta che invia: per soglie d'errore, costi e vista dell'amministratore. */
+  campaignId?: string | null
 }
 
 export type SendOutcome =
@@ -180,6 +182,7 @@ export async function sendMessage(admin: SupabaseClient, input: SendInput): Prom
       template_category: category,
       status: 'sending',
       created_by: input.createdBy ?? null,
+      campaign_id: input.campaignId ?? null,
     })
     .select('id')
     .single()

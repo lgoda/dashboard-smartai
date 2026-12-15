@@ -5,6 +5,7 @@ import { useRouter, useParams } from 'next/navigation'
 import { useAuth } from '@/app/components/AuthProvider'
 import Link from 'next/link'
 import { Trash2 } from '@/app/components/icons'
+import { MoveToDirect } from '@/app/dashboard/campaigns/_diretta/MoveToDirect'
 
 export const dynamic = 'force-dynamic'
 
@@ -208,6 +209,7 @@ export default function CampaignDetailPage() {
   const queuedTotal = statusCounts['queued'] ?? 0
   const sentTotal = statusCounts['sent_to_crm'] ?? 0
   const excludedTotal = (statusCounts['excluded'] ?? 0) + (statusCounts['error'] ?? 0)
+  const movedTotal = statusCounts['moved'] ?? 0
   const dailyLimit = campaign.daily_limit ?? 100
   const remainingToday = Math.max(0, dailyLimit - sentToday)
 
@@ -299,6 +301,11 @@ export default function CampaignDetailPage() {
             ⏸ Campagna in pausa. Lo scheduler non invierà nuovi contatti finché non la riprendi.
           </div>
         )}
+        {isPaused && accessToken && (
+          <div className="mb-4">
+            <MoveToDirect ghlCampaignId={campaignId} ghlName={campaign.name} queued={queuedTotal} accessToken={accessToken} />
+          </div>
+        )}
         {isCompleted && (
           <div className="p-3 bg-blue-500/10 border border-blue-500/30 rounded-lg text-sm text-blue-400 mb-4">
             ✓ Campagna completata. Tutti i contatti in coda sono stati processati.
@@ -306,7 +313,7 @@ export default function CampaignDetailPage() {
         )}
 
         {/* Stats */}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4 pt-4 border-t border-[var(--line)]">
+        <div className={`grid grid-cols-2 ${movedTotal > 0 ? 'md:grid-cols-6' : 'md:grid-cols-5'} gap-4 pt-4 border-t border-[var(--line)]`}>
           <div>
             <p className="font-mono text-[10.5px] text-[var(--mute)] uppercase tracking-[.12em]">In coda</p>
             <p className="font-mono text-2xl font-semibold tabular-nums text-[#F59E0B] mt-1">{queuedTotal.toLocaleString('it-IT')}</p>
@@ -327,6 +334,12 @@ export default function CampaignDetailPage() {
             <p className="font-mono text-[10.5px] text-[var(--mute)] uppercase tracking-[.12em]">Esclusi</p>
             <p className="font-mono text-2xl font-semibold tabular-nums text-gray-400 mt-1">{(statusCounts['excluded'] ?? 0).toLocaleString('it-IT')}</p>
           </div>
+          {movedTotal > 0 && (
+            <div>
+              <p className="font-mono text-[10.5px] text-[var(--mute)] uppercase tracking-[.12em]">Spostati</p>
+              <p className="font-mono text-2xl font-semibold tabular-nums text-[#25D366] mt-1">{movedTotal.toLocaleString('it-IT')}</p>
+            </div>
+          )}
         </div>
       </div>
 

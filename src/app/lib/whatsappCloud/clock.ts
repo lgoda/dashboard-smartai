@@ -51,3 +51,22 @@ export async function checkClock(admin: SupabaseClient): Promise<{ lastSuccessAt
   }
   return { lastSuccessAt, stopped }
 }
+
+/**
+ * Un lavoro che non riesce da oltre 30 minuti mentre l'orologio gira: avviso di piattaforma, chiuso quando riparte.
+ * Usato per il motore delle campagne (AC43).
+ */
+export async function checkJob(admin: SupabaseClient, name: string, label: string) {
+  const { data, error } = await admin.from('whatsapp_cloud_jobs').select('last_success_at, last_note').eq('name', name).maybeSingle()
+  if (error) throw new Error(`Cannot load WhatsApp job: ${error.message}`)
+  const last = (data?.last_success_at as string | undefined) ?? null
+  const key = `job-stopped:${name}`
+  if (last && Date.now() - new Date(last).getTime() <= STOPPED_AFTER_MS) return resolveAlert(admin, key)
+  await openAlert(admin, {
+    userId: null,
+    kind: 'job_stopped',
+    severity: 'critical',
+    message: `${label} fermo${last ? ` dalle ${romeTime(last)}` : ''}: ${data?.last_note ?? 'nessun giro riuscito'}.`,
+    key,
+  })
+}

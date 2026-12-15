@@ -7,6 +7,7 @@
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { openAlert, resolveAlert } from './alerts'
+import { campaignUsingTemplate } from './campaignUsage'
 import { describeGraphError, graphFetch, isDefinitive, type GraphResult } from './graph'
 import { connectionToken, markReauth, SERVER_COLUMNS, type ServerConnection } from './serverConnection'
 import { LISTED_FIELDS, reconcile, statusNote, type ListedTemplate, type ReconcilePlan, type RegistryRow } from './templateReconcile'
@@ -84,11 +85,15 @@ export function deleteOnMeta(token: string, wabaId: string, metaId: string, name
   return graphFetch<{ success?: boolean }>(`/${wabaId}/message_templates`, { method: 'DELETE', token, query: { hsm_id: metaId, name } })
 }
 
-/** Versioni sostituite: segnate e tolte da Meta. Se Meta non risponde, il prossimo giro riprova. */
+/**
+ * Versioni sostituite: segnate e tolte da Meta. Se Meta non risponde, il prossimo giro riprova; una versione usata da
+ * una campagna non conclusa resta su Meta e si toglie al primo giro dopo la fine della campagna.
+ */
 async function applySupersede(admin: SupabaseClient, token: string, wabaId: string, plan: ReconcilePlan) {
   for (const item of plan.supersede) {
     await updateRow(admin, item.id, item.patch)
     if (!item.deleteOnMeta) continue
+    if (await campaignUsingTemplate(admin, item.id)) continue
     const result = await deleteOnMeta(token, wabaId, item.metaId, item.name)
     if (result.ok) await updateRow(admin, item.id, { status: 'deleted', status_note: `${item.patch.status_note} ${statusNote('deleted', null)}` })
     else console.warn(`[whatsapp-templates] versione sostituita ${item.name} non tolta da Meta: ${describeGraphError(result.error)}`)

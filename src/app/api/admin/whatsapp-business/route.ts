@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { supabaseAdmin } from '@/app/lib/supabaseAdmin'
+import { adminCampaigns } from '@/app/lib/whatsappCloud/campaignViews'
 import { checkClock, listJobs } from '@/app/lib/whatsappCloud/clock'
 import { checkConnection } from '@/app/lib/whatsappCloud/healthCheck'
 import { requestHistory } from '@/app/lib/whatsappCloud/history'
@@ -11,7 +12,7 @@ import { ensureReceiving, webhookUrl } from '@/app/lib/whatsappCloud/subscriptio
 /**
  * Vista dell'amministratore su tutte le connessioni WhatsApp Business, e azioni.
  *
- * GET  -> { connections, ignored, jobs, clock, platformAlerts, webhookConfigured }
+ * GET  -> { connections, ignored, jobs, clock, campaigns, platformAlerts, webhookConfigured }
  * POST { action: 'disable_sending' | 'enable_sending' | 'check_now' | 'activate_receiving' | 'reprocess', connectionId }
  */
 
@@ -101,6 +102,7 @@ export async function GET(request: NextRequest) {
     ignored: ignored.data ?? [],
     jobs: await listJobs(admin),
     clock: await checkClock(admin),
+    campaigns: await adminCampaigns(admin),
     platformAlerts: alerts.data ?? [],
     webhookConfigured: !!webhookUrl(),
   })

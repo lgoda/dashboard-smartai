@@ -5,7 +5,8 @@
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { CLOCK_JOB, recordJob, checkClock } from './clock'
+import { runCampaigns } from './campaignEngine'
+import { CLOCK_JOB, recordJob, checkClock, checkJob } from './clock'
 import { checkDueConnections } from './healthCheck'
 import { processEvents } from './ingest'
 import { downloadPendingMedia } from './media'
@@ -65,6 +66,7 @@ export async function runTick(admin: SupabaseClient) {
       const r = await processEvents(admin, { deadline: until(20) })
       return `elaborati ${r.processed}, falliti ${r.failed}`
     }),
+    await runJob(admin, 'campaigns', () => runCampaigns(admin, { deadline: until(30), limit: 30 })),
     await runJob(admin, 'media', async () => `scaricati ${await downloadPendingMedia(admin, { deadline: until(45), limit: 10 })}`),
     await runJob(admin, 'health', async () => `controllate ${await checkDueConnections(admin, { deadline: until(40), limit: 10 })}`),
     await runJob(admin, 'templates', async () => `allineati ${await syncDueAccounts(admin, { deadline: until(45), limit: 10 })}`),
@@ -80,5 +82,6 @@ export async function runTick(admin: SupabaseClient) {
   }
   await recordJob(admin, CLOCK_JOB, true, results.filter((r) => !r.ok).map((r) => r.name).join(', ') || null)
   await checkClock(admin)
+  await checkJob(admin, 'campaigns', 'Motore delle campagne WhatsApp')
   return results
 }

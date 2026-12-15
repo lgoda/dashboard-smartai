@@ -5,6 +5,7 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { openAlert } from './alerts'
+import { onCampaignReply, onCampaignStatus } from './campaignRecipients'
 import { linkIdentity, upsertContact, type ContactRow } from './contacts'
 import { addExclusion } from './exclusions'
 import { describeMessage, editOrRevoke, metaTime, type MessageContent } from './messageContent'
@@ -29,12 +30,12 @@ function profileName(contact: Obj): string | null {
   return isObj(contact.profile) ? str(contact.profile.name) : null
 }
 
-/** STOP (o un pulsante equivalente) dal contatto: esclusione e una sola conferma a testo fisso. */
-async function handleOptOut(admin: SupabaseClient, connection: ServerConnection, contact: ContactRow, content: MessageContent, wamid: string) {
-  if (!['text', 'button', 'interactive'].includes(content.type)) return
+/** STOP (o un pulsante equivalente) dal contatto: esclusione e una sola conferma a testo fisso. Torna se lo era. */
+async function handleOptOut(admin: SupabaseClient, connection: ServerConnection, contact: ContactRow, content: MessageContent, wamid: string): Promise<boolean> {
+  if (!['text', 'button', 'interactive'].includes(content.type)) return false
   const settings = await getSettings(admin, connection.user_id)
   const candidates = [content.body, str(content.details.payload)]
-  if (!candidates.some((text) => isOptOutText(text, settings.optoutKeywords))) return
+  if (!candidates.some((text) => isOptOutText(text, settings.optoutKeywords))) return false
   const added = await addExclusion(admin, {
     userId: connection.user_id,
     phone: contact.phone_e164,
@@ -42,7 +43,7 @@ async function handleOptOut(admin: SupabaseClient, connection: ServerConnection,
     source: content.type === 'text' ? 'keyword' : 'button',
     connectionId: connection.id,
   })
-  if (!added) return
+  if (!added) return true
   const sent = await sendMessage(admin, {
     userId: connection.user_id,
     connectionId: connection.id,
@@ -52,6 +53,7 @@ async function handleOptOut(admin: SupabaseClient, connection: ServerConnection,
     idempotencyKey: `optout:${wamid}`,
   })
   if (!sent.ok) console.warn(`[whatsapp-events] conferma di disiscrizione non inviata (contatto ${contact.id}): ${sent.code}`)
+  return true
 }
 
 /** Cambio di numero o di identificativo del contatto: annotato, senza fondere anagrafiche. */
@@ -118,7 +120,8 @@ export async function handleMessageItem(admin: SupabaseClient, connection: Serve
   })
   // L'esclusione copre entrambi gli identificativi del messaggio, anche quelli che il contatto non ha potuto prendere.
   const target = { ...contact, phone_e164: contact.phone_e164 ?? identity.phone, wa_user_id: contact.wa_user_id ?? identity.waUserId }
-  await handleOptOut(admin, connection, target, content, wamid)
+  const optOut = await handleOptOut(admin, connection, target, content, wamid)
+  await onCampaignReply(admin, connection.user_id, contact.id, optOut, new Date(at))
   return 'done'
 }
 
@@ -141,8 +144,9 @@ export async function handleStatusItem(admin: SupabaseClient, connection: Server
     p_pricing: isObj(status.pricing) ? status.pricing : null,
   })
   if (rpcError) throw new Error(`Cannot apply WhatsApp status: ${rpcError.message}`)
-  const result = data as { contact_id: string; status: string } | null
+  const result = data as { message_id: string; contact_id: string; origin: string; status: string } | null
   if (!result) return 'ignored'
+  if (result.origin === 'campaign') await onCampaignStatus(admin, result.message_id)
 
   await linkIdentity(admin, connection.user_id, result.contact_id, { phone: fromWaId(status.recipient_id), waUserId: str(status.recipient_user_id) })
   // Decise sullo stato finale e non sulla transizione: un elemento ripreso dopo un errore a meta' le completa.

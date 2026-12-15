@@ -32,11 +32,30 @@ export type IgnoredRow = { day: string; target: string; count: number; last_at: 
 export type JobRow = { name: string; last_run_at: string | null; last_success_at: string | null; last_note: string | null }
 export type PlatformAlert = { id: string; kind: string; severity: 'info' | 'warning' | 'critical'; message: string; created_at: string }
 
+/** Una campagna diretta per l'amministratore (AC42). */
+export type AdminCampaign = {
+  id: string
+  user_id: string
+  name: string
+  status: string
+  last_attempt_at: string | null
+  next_send_at: string | null
+  pause_code: string | null
+  pause_reason: string | null
+  paused_at: string | null
+  paused_until: string | null
+  owner: { id: string; full_name: string | null; company: string | null } | null
+  number: string
+  failed24h: number
+  topFailure: string | null
+}
+
 export type AdminView = {
   connections: AdminConnection[]
   ignored: IgnoredRow[]
   jobs: JobRow[]
   clock: { lastSuccessAt: string | null; stopped: boolean }
+  campaigns: AdminCampaign[]
   platformAlerts: PlatformAlert[]
   webhookConfigured: boolean
 }

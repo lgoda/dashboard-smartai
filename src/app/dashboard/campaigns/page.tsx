@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import { useAuth } from '@/app/components/AuthProvider'
 import Link from 'next/link'
 import { Megaphone, Trash2 } from '@/app/components/icons'
+import { DirectCampaignCard } from '@/app/dashboard/campaigns/_diretta/DirectCampaignCard'
+import type { CampaignRow, CampaignStats } from '@/app/lib/whatsappCloud/campaigns'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +31,13 @@ type Campaign = {
   send_days: string[]; created_at: string; queued_count: number
   campaign_imports: Array<{ id: string; queued_contacts: number; status: string }>
 }
+
+type DirectList = {
+  campaigns: Array<{ campaign: CampaignRow; stats: CampaignStats; number: string }>
+  connections: Array<{ id: string; label: string; name: string | null }>
+}
+
+type Channel = 'crm' | 'direct'
 
 function TypeBadge({ type }: { type: string }) {
   const t = CAMPAIGN_TYPES.find((x) => x.value === type)
@@ -68,16 +77,21 @@ export default function CampaignsPage() {
   })
   const [isSaving, setIsSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [direct, setDirect] = useState<DirectList>({ campaigns: [], connections: [] })
+  const [channel, setChannel] = useState<Channel>('crm')
+  const [directConnection, setDirectConnection] = useState('')
 
   const fetchCampaigns = useCallback(async () => {
     if (!accessToken) return
     setDataLoading(true)
     try {
-      const res = await fetch('/api/campaigns', { headers: { Authorization: `Bearer ${accessToken}` } })
+      const headers = { Authorization: `Bearer ${accessToken}` }
+      const [res, directRes] = await Promise.all([fetch('/api/campaigns', { headers }), fetch('/api/whatsapp-business/campaigns', { headers })])
       if (res.ok) {
         const json = await res.json()
         setCampaigns((json.campaigns ?? []).filter((c: Campaign) => c.status !== 'deleted'))
       }
+      if (directRes.ok) setDirect(await directRes.json())
     } finally {
       setDataLoading(false)
     }
@@ -85,10 +99,40 @@ export default function CampaignsPage() {
 
   useEffect(() => { fetchCampaigns() }, [fetchCampaigns])
 
+  /** Campagna diretta: nome e numero, poi la sua pagina per messaggio, contatti e tempi. */
+  const createDirect = async () => {
+    const connectionId = directConnection || direct.connections[0]?.id
+    const res = await fetch('/api/whatsapp-business/campaigns', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken!}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: form.name, connectionId }),
+    })
+    const json = await res.json()
+    if (!res.ok) { setFormError(json.error); return }
+    router.push(`/dashboard/campaigns/diretta/${json.campaign.id}`)
+  }
+
+  const deleteDirect = async (id: string, name: string) => {
+    if (!confirm(`Eliminare la campagna "${name}"?\nI contatti ancora in coda non verranno inviati. Esiti e registro restano.`)) return
+    setDeletingId(id)
+    try {
+      await fetch(`/api/whatsapp-business/campaigns/${id}`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${accessToken!}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'delete' }),
+      })
+      setDirect((prev) => ({ ...prev, campaigns: prev.campaigns.filter((x) => x.campaign.id !== id) }))
+    } finally { setDeletingId(null) }
+  }
+
   const handleCreate = async () => {
     if (!form.name.trim()) { setFormError('Inserisci un nome per la campagna'); return }
     setIsSaving(true)
     setFormError(null)
+    if (channel === 'direct') {
+      try { await createDirect() } finally { setIsSaving(false) }
+      return
+    }
     try {
       const token = accessToken
       const res = await fetch('/api/campaigns', {
@@ -98,7 +142,7 @@ export default function CampaignsPage() {
       })
       const json = await res.json()
       if (!res.ok) { setFormError(json.error); return }
-      setShowModal(false)
+      closeModal()
       setForm({ name: '', type: 'whatsapp', notes: '', send_time_from: '09:00', send_time_to: '18:00', daily_limit: '100', send_days: ['monday','tuesday','wednesday','thursday','friday'] })
       fetchCampaigns()
     } finally { setIsSaving(false) }
@@ -116,6 +160,8 @@ export default function CampaignsPage() {
       setCampaigns((prev) => prev.filter((c) => c.id !== id))
     } finally { setDeletingId(null) }
   }
+
+  const closeModal = () => { setShowModal(false); setChannel('crm'); setFormError(null) }
 
   const toggleDay = (day: string) =>
     setForm((f) => ({ ...f, send_days: f.send_days.includes(day) ? f.send_days.filter((d) => d !== day) : [...f.send_days, day] }))
@@ -152,7 +198,7 @@ export default function CampaignsPage() {
         </button>
       </div>
 
-      {campaigns.length === 0 ? (
+      {campaigns.length === 0 && direct.campaigns.length === 0 ? (
         <div className="bg-[var(--surface)] rounded-xl p-12 border border-[var(--line)] text-center">
           <div className="w-16 h-16 bg-[#141517] rounded-full flex items-center justify-center mx-auto mb-4 border border-[var(--line)]">
             <Megaphone className="w-7 h-7 text-[var(--mute-2)]" />
@@ -166,6 +212,10 @@ export default function CampaignsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {direct.campaigns.map((d) => (
+            <DirectCampaignCard key={d.campaign.id} campaign={d.campaign} stats={d.stats} number={d.number}
+              deleting={deletingId === d.campaign.id} onDelete={() => deleteDirect(d.campaign.id, d.campaign.name)} />
+          ))}
           {campaigns.map((c) => {
             return (
               <div key={c.id} className="bg-[var(--surface)] rounded-xl border border-[var(--line)] hover:border-[#F59E0B]/30 transition-colors flex flex-col">
@@ -176,6 +226,7 @@ export default function CampaignsPage() {
                   </div>
                   <div className="flex items-center gap-2 mb-3">
                     <TypeBadge type={c.type} />
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border text-[var(--mute)] border-[var(--line)]">Tramite CRM</span>
                   </div>
                   {c.notes && <p className="text-sm text-gray-400 mb-3 line-clamp-2">{c.notes}</p>}
                   <div className="grid grid-cols-2 gap-2 pt-3 border-t border-[var(--line)]">
@@ -206,16 +257,43 @@ export default function CampaignsPage() {
           <div className="bg-[var(--ink)] rounded-2xl border border-[var(--line)] shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between p-6 border-b border-[var(--line)]">
               <h2 className="font-display text-xl font-bold text-white">Nuova campagna</h2>
-              <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-white text-xl">✕</button>
+              <button onClick={closeModal} aria-label="Chiudi" className="text-gray-400 hover:text-white text-xl">✕</button>
             </div>
             <div className="p-6 space-y-4">
               {formError && <div className="p-3 bg-red-500/20 text-red-400 border border-red-500/30 rounded-lg text-sm">{formError}</div>}
+              {direct.connections.length > 0 && (
+                <fieldset>
+                  <legend className="block text-sm font-medium text-gray-300 mb-1">Come inviare</legend>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {([
+                      ['crm', 'Tramite CRM', 'Il CRM invia con i suoi workflow.'],
+                      ['direct', 'WhatsApp diretto', 'La dashboard invia dal tuo numero WhatsApp Business, con un template approvato.'],
+                    ] as Array<[Channel, string, string]>).map(([value, title, text]) => (
+                      <button key={value} type="button" aria-pressed={channel === value} onClick={() => setChannel(value)}
+                        className={`text-left p-3 rounded-lg border transition-colors ${channel === value ? 'border-[#F59E0B] bg-[#F59E0B]/10' : 'border-[var(--line)] hover:border-gray-500'}`}>
+                        <span className={`block text-sm font-semibold ${channel === value ? 'text-[#F59E0B]' : 'text-white'}`}>{title}</span>
+                        <span className="block text-xs text-gray-400 mt-0.5">{text}</span>
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">Nome campagna *</label>
                 <input type="text" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder="es. SumUp Maggio 2026"
                   className="w-full px-4 py-2 bg-[#141517] border border-[var(--line)] rounded-lg text-white placeholder-gray-500 focus:ring-2 focus:ring-[#F59E0B] focus:border-[#F59E0B]" />
               </div>
+              {channel === 'direct' ? (
+                <div>
+                  <label htmlFor="direct-number" className="block text-sm font-medium text-gray-300 mb-1">Numero WhatsApp Business *</label>
+                  <select id="direct-number" value={directConnection || direct.connections[0]?.id || ''} onChange={(e) => setDirectConnection(e.target.value)}
+                    className="w-full px-4 py-2 bg-[#141517] border border-[var(--line)] rounded-lg text-white focus:ring-2 focus:ring-[#F59E0B] focus:border-[#F59E0B]">
+                    {direct.connections.map((x) => <option key={x.id} value={x.id}>{x.label}{x.name ? ` · ${x.name}` : ''}</option>)}
+                  </select>
+                  <p className="text-xs text-gray-400 mt-2">Dopo la creazione scegli il template, importi i contatti e imposti giorni, orari e pause tra un messaggio e l&apos;altro.</p>
+                </div>
+              ) : (<>
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">Tipo *</label>
                 <div className="flex flex-wrap gap-2">
@@ -260,9 +338,10 @@ export default function CampaignsPage() {
                     className="w-full px-3 py-2 bg-[#141517] border border-[var(--line)] rounded-lg text-white text-sm focus:ring-2 focus:ring-[#F59E0B]" />
                 </div>
               </div>
+              </>)}
             </div>
             <div className="flex gap-3 p-6 border-t border-[var(--line)]">
-              <button onClick={() => setShowModal(false)} className="flex-1 px-4 py-2.5 bg-[#141517] text-gray-300 rounded-lg font-medium hover:bg-[var(--ink)] transition-colors">Annulla</button>
+              <button onClick={closeModal} className="flex-1 px-4 py-2.5 bg-[#141517] text-gray-300 rounded-lg font-medium hover:bg-[var(--ink)] transition-colors">Annulla</button>
               <button onClick={handleCreate} disabled={isSaving}
                 className="flex-1 px-4 py-2.5 bg-[#F59E0B] text-[#1e293b] rounded-lg font-semibold disabled:opacity-50 hover:bg-[#D97706] transition-colors">
                 {isSaving ? 'Salvataggio...' : 'Crea campagna'}

@@ -6,6 +6,7 @@
 
 import { randomUUID } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { campaignUsingTemplate } from './campaignUsage'
 import { describeGraphError, graphFetch, isDefinitive, type GraphError } from './graph'
 import { connectionToken, markReauth, type ServerConnection } from './serverConnection'
 import { mediaFits, type MediaKind, type TemplateContent } from './templateContent'
@@ -396,6 +397,8 @@ export async function removeTemplate(admin: SupabaseClient, row: TemplateRow, co
     return { ok: true }
   }
   if (row.status === 'disabled') return { ok: false, status: 409, error: 'Meta non consente di eliminare un template disattivato: resta nell\'elenco senza poter essere inviato.' }
+  const campaign = await campaignUsingTemplate(admin, row.id)
+  if (campaign) return { ok: false, status: 409, error: `Il template è usato dalla campagna «${campaign}»: eliminala o cambia template prima di eliminarlo.` }
   if (GONE.includes(row.status)) return { ok: false, status: 409, error: 'Il template è già in eliminazione.' }
   if (connection.status !== 'active') return { ok: false, status: 409, error: NOT_ACTIVE }
   const result = await deleteOnMeta(connectionToken(connection), row.waba_id, row.meta_template_id, row.name as string)
