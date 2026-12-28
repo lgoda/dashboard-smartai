@@ -7,6 +7,9 @@ import Link from 'next/link'
 import { ProfileModal } from './ProfileModal'
 import { supabase } from '@/app/lib/supabaseClient'
 import { useUnreadAlerts } from '@/app/dashboard/whatsapp-business/useUnreadAlerts'
+import { useUnreadConversations } from '@/app/dashboard/whatsapp-business/useUnreadConversations'
+
+const CONVERSATIONS_HREF = '/dashboard/whatsapp-business/conversazioni'
 
 /** Aree del prodotto: sempre nella barra. */
 const NAV_LINKS = [
@@ -57,18 +60,30 @@ function Chevron() {
   )
 }
 
-/** Numero di avvisi WhatsApp non letti accanto alla voce. */
-function UnreadBadge({ count }: { count: number }) {
+const BADGE_TONE = {
+  alert: { title: 'Avvisi non letti', className: 'bg-red-500/20 text-red-300' },
+  message: { title: 'Conversazioni da leggere', className: 'bg-[rgba(245,158,11,0.18)] text-[var(--amber)]' },
+}
+
+/** Contatore accanto alla voce: avvisi WhatsApp in rosso, conversazioni da leggere in ambra. */
+function UnreadBadge({ count, tone = 'alert' }: { count: number; tone?: keyof typeof BADGE_TONE }) {
   if (count === 0) return null
+  const { title, className } = BADGE_TONE[tone]
   return (
-    <span title="Avvisi non letti" className="ml-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-red-500/20 text-red-300 font-mono text-[11px] leading-none">
+    <span title={title} className={`ml-1.5 inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full font-mono text-[11px] leading-none ${className}`}>
+      <span className="sr-only">{title}: </span>
       {count > 99 ? '99+' : count}
     </span>
   )
 }
 
-/** Una sola voce "WhatsApp" con OpenWA e WhatsApp Business, per non allargare la barra. */
-function WhatsAppMenu({ className, unread }: { className: string; unread: number }) {
+/** Una sola voce "WhatsApp" con OpenWA, WhatsApp Business e le conversazioni, per non allargare la barra. */
+function WhatsAppMenu({ className, hasOpenwa, alerts, messages }: {
+  className: string
+  hasOpenwa: boolean
+  alerts: number
+  messages: number
+}) {
   const { open, setOpen, ref } = useMenu()
   return (
     <div ref={ref} className="relative">
@@ -80,13 +95,15 @@ function WhatsAppMenu({ className, unread }: { className: string; unread: number
         className={`${className} inline-flex items-center gap-1`}
       >
         WhatsApp
-        <UnreadBadge count={unread} />
+        <UnreadBadge count={messages} tone="message" />
+        <UnreadBadge count={alerts} />
         <Chevron />
       </button>
       {open && (
-        <div role="menu" className="absolute left-0 top-full mt-2 min-w-44 bg-[var(--surface)] border border-[var(--line)] rounded-xl p-1 shadow-lg z-50">
-          <Link role="menuitem" href="/dashboard/whatsapp" className={MENU_ITEM}>WhatsApp (OpenWA)</Link>
-          <Link role="menuitem" href="/dashboard/whatsapp-business" className={MENU_ITEM}>WhatsApp Business<UnreadBadge count={unread} /></Link>
+        <div role="menu" className="absolute left-0 top-full mt-2 min-w-52 bg-[var(--surface)] border border-[var(--line)] rounded-xl p-1 shadow-lg z-50">
+          <Link role="menuitem" href={CONVERSATIONS_HREF} className={MENU_ITEM}>Conversazioni WhatsApp<UnreadBadge count={messages} tone="message" /></Link>
+          <Link role="menuitem" href="/dashboard/whatsapp-business" className={MENU_ITEM}>WhatsApp Business<UnreadBadge count={alerts} /></Link>
+          {hasOpenwa && <Link role="menuitem" href="/dashboard/whatsapp" className={MENU_ITEM}>WhatsApp (OpenWA)</Link>}
         </div>
       )}
     </div>
@@ -151,6 +168,7 @@ export function Navigation() {
   const [hasWhatsapp, setHasWhatsapp] = useState(false)
   const [hasWhatsappBusiness, setHasWhatsappBusiness] = useState(false)
   const unreadAlerts = useUnreadAlerts(accessToken, hasWhatsappBusiness)
+  const unreadMessages = useUnreadConversations(accessToken, hasWhatsappBusiness)
 
   // Consumo view and WhatsApp are opt-in per client → only show the links when enabled.
   useEffect(() => {
@@ -205,12 +223,14 @@ export function Navigation() {
     }`
   const linkClass = (href: string, exact: boolean) => pillClass(!!isActive(href, exact))
 
-  const mobileLinkClass = (href: string, exact: boolean) =>
+  const mobileClass = (active: boolean) =>
     `block px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-      isActive(href, exact)
+      active
         ? 'bg-[rgba(245,158,11,0.12)] text-[var(--amber)]'
         : 'text-white hover:bg-[var(--surface-2)] hover:text-[var(--amber)]'
     }`
+  const mobileLinkClass = (href: string, exact: boolean) => mobileClass(!!isActive(href, exact))
+  const businessActive = !!isActive('/dashboard/whatsapp-business', false) && !isActive(CONVERSATIONS_HREF, false)
 
   return (
     <>
@@ -235,16 +255,16 @@ export function Navigation() {
                     Consumo
                   </Link>
                 )}
-                {hasWhatsapp && hasWhatsappBusiness ? (
-                  <WhatsAppMenu className={pillClass(!!pathname?.startsWith('/dashboard/whatsapp'))} unread={unreadAlerts} />
+                {hasWhatsappBusiness ? (
+                  <WhatsAppMenu
+                    className={pillClass(!!pathname?.startsWith('/dashboard/whatsapp'))}
+                    hasOpenwa={hasWhatsapp}
+                    alerts={unreadAlerts}
+                    messages={unreadMessages}
+                  />
                 ) : hasWhatsapp ? (
                   <Link href="/dashboard/whatsapp" className={linkClass('/dashboard/whatsapp', false)}>
                     WhatsApp
-                  </Link>
-                ) : hasWhatsappBusiness ? (
-                  <Link href="/dashboard/whatsapp-business" className={`${linkClass('/dashboard/whatsapp-business', false)} inline-flex items-center`}>
-                    WhatsApp Business
-                    <UnreadBadge count={unreadAlerts} />
                   </Link>
                 ) : null}
               </div>
@@ -323,10 +343,16 @@ export function Navigation() {
               </Link>
             )}
             {hasWhatsappBusiness && (
-              <Link href="/dashboard/whatsapp-business" className={mobileLinkClass('/dashboard/whatsapp-business', false)}>
-                WhatsApp Business
-                <UnreadBadge count={unreadAlerts} />
-              </Link>
+              <>
+                <Link href={CONVERSATIONS_HREF} className={mobileLinkClass(CONVERSATIONS_HREF, false)}>
+                  Conversazioni WhatsApp
+                  <UnreadBadge count={unreadMessages} tone="message" />
+                </Link>
+                <Link href="/dashboard/whatsapp-business" className={mobileClass(businessActive)}>
+                  WhatsApp Business
+                  <UnreadBadge count={unreadAlerts} />
+                </Link>
+              </>
             )}
             {profile?.role === 'admin' && (
               <>

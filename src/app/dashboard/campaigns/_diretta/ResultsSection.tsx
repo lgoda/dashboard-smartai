@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { CATEGORY_LABELS } from '@/app/lib/whatsappCloud/templateContent'
 import { label, n, Section, type Detail } from './shared'
 
@@ -38,6 +39,8 @@ export function ResultsSection({ detail }: { detail: Detail }) {
   const done = sent + by('failed') + by('uncertain') + by('excluded') + by('not_sent')
   const progress = s.total ? Math.round((done / s.total) * 100) : 0
   const billable = Object.entries(s.billable ?? {}).filter(([, count]) => count > 0)
+  const c = detail.campaign
+  const inbox = `/dashboard/whatsapp-business/conversazioni?n=${c.connection_id}&campagna=${c.id}`
 
   return (
     <Section title="Andamento" hint={`Aggiornato dagli eventi di Meta. Inviati oggi: ${n(s.attempted_today)}.`}>
@@ -62,6 +65,15 @@ export function ResultsSection({ detail }: { detail: Detail }) {
         <Metric text="Esclusi" value={by('excluded')} />
         <Metric text="Non inviati" value={by('not_sent')} />
       </div>
+      {sent > 0 && (
+        <p className="text-sm">
+          {s.replied > 0 ? (
+            <Link href={`${inbox}&risposte=1`} className="text-[var(--amber)] underline underline-offset-2">Vedi le risposte nelle conversazioni</Link>
+          ) : (
+            <Link href={inbox} className="text-[var(--mute)] hover:text-[var(--text)] underline underline-offset-2">Apri le conversazioni della campagna</Link>
+          )}
+        </p>
+      )}
       <Reasons title="Perché sono falliti" rows={s.failed_by_reason} />
       <Reasons title="Perché sono stati esclusi" rows={s.excluded_by_reason} />
       {billable.length > 0 && (

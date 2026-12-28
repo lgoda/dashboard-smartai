@@ -11,7 +11,8 @@ import { windowRemainingMs } from '@/app/lib/whatsappCloud/window'
  * GET  ?connectionId=<id>&before=<cursore>            -> { messages, nextBefore } (cursore opaco: ora|id)
  * GET  ?connectionId=<id>&contactId=<id>&window=1      -> { windowRemainingMs }
  * POST { connectionId, contactId? | phone?, text? | template?: { id | name+language, variables? },
- *        idempotencyKey?, confirmExcluded?, test? }    -> { message, replay } | { error, code, message? }
+ *        media?: { path, caption?, fileName? }, idempotencyKey?, confirmExcluded?, test? }
+ *                                                       -> { message, replay } | { error, code, message? }
  */
 
 export const runtime = 'nodejs'
@@ -49,6 +50,7 @@ type SendBody = {
   idempotencyKey?: unknown
   confirmExcluded?: unknown
   test?: unknown
+  media?: { path?: unknown; caption?: unknown; fileName?: unknown } | null
 }
 
 const str = (value: unknown) => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
@@ -75,7 +77,11 @@ export async function POST(request: NextRequest) {
           : []) as Record<string, string> | string[],
       }
     : null
-  if (!template && typeof body.text !== 'string') return deny(400, 'Scrivere un messaggio o scegliere un template.')
+  const mediaPath = body.media ? str(body.media.path) : null
+  const media = mediaPath
+    ? { path: mediaPath, caption: typeof body.media?.caption === 'string' ? body.media.caption : null, fileName: str(body.media?.fileName) }
+    : null
+  if (!template && !media && typeof body.text !== 'string') return deny(400, 'Scrivere un messaggio o scegliere un template.')
 
   const outcome = await sendMessage(supabaseAdmin(), {
     userId,
@@ -84,6 +90,7 @@ export async function POST(request: NextRequest) {
     phone: str(body.phone),
     text: typeof body.text === 'string' ? body.text : null,
     template,
+    media: template ? null : media,
     origin: body.test === true ? 'test' : 'dashboard',
     idempotencyKey: str(body.idempotencyKey),
     createdBy: userId,

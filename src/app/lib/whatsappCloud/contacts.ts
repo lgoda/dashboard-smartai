@@ -121,8 +121,11 @@ async function contactFilePaths(admin: SupabaseClient, userId: string, contactId
   }
 }
 
-/** Gli eventi grezzi d'ingresso del contatto (contengono il testo dei messaggi), cercati per numero o identificativo. */
-async function eraseInboxEvents(admin: SupabaseClient, userId: string, contact: ContactRow) {
+/**
+ * Gli eventi grezzi d'ingresso del contatto (contengono il testo dei messaggi), cercati per numero o identificativo;
+ * con `connectionId` solo quelli di quel numero.
+ */
+export async function eraseInboxEvents(admin: SupabaseClient, userId: string, contact: ContactRow, connectionId?: string) {
   const digits = contact.phone_e164 ? onlyDigits(contact.phone_e164) : null
   const byPhone = ['message->>from', 'status->>recipient_id', 'echo->>to', 'thread->context->>wa_id', 'thread->>id']
   const byUserId = ['message->>from_user_id', 'status->>recipient_user_id', 'echo->>to_user_id', 'thread->context->>user_id']
@@ -131,7 +134,9 @@ async function eraseInboxEvents(admin: SupabaseClient, userId: string, contact: 
     ...(contact.wa_user_id ? byUserId.map((path) => `payload->${path}.eq."${contact.wa_user_id}"`) : []),
   ]
   if (filters.length === 0) return
-  const { error } = await admin.from('whatsapp_cloud_webhook_events').delete().eq('user_id', userId).or(filters.join(','))
+  let query = admin.from('whatsapp_cloud_webhook_events').delete().eq('user_id', userId)
+  if (connectionId) query = query.eq('connection_id', connectionId)
+  const { error } = await query.or(filters.join(','))
   if (error) throw new Error(`Cannot delete WhatsApp contact events: ${error.message}`)
 }
 

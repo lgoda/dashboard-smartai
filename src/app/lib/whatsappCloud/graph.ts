@@ -63,15 +63,17 @@ export async function graphFetch<T>(
   const url = new URL(`${GRAPH_BASE}${path}`)
   for (const [k, v] of Object.entries(init.query ?? {})) url.searchParams.set(k, v)
 
+  // Un modulo (caricamento di un file) porta da se' il suo Content-Type con il separatore delle parti.
+  const form = init.body instanceof FormData
   let response: Response
   try {
     response = await fetch(url, {
       method: init.method ?? 'GET',
       headers: {
         ...(init.token ? { Authorization: `Bearer ${init.token}` } : {}),
-        ...(init.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(init.body && !form ? { 'Content-Type': 'application/json' } : {}),
       },
-      body: init.body ? JSON.stringify(init.body) : undefined,
+      body: form ? (init.body as FormData) : init.body ? JSON.stringify(init.body) : undefined,
       signal: AbortSignal.timeout(TIMEOUT_MS),
       cache: 'no-store',
     })

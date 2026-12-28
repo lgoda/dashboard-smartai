@@ -9,9 +9,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { openAlert, resolveAlert } from './alerts'
 import { getContact, upsertContact, type ContactRow } from './contacts'
 import { addExclusion, isExcluded } from './exclusions'
-import { graphFetch } from './graph'
+import { MAX_CAPTION, OUTGOING_MEDIA, type OutgoingKind } from './conversationRules'
+import { describeGraphError, graphFetch } from './graph'
 import { lastInboundAt, MESSAGE_VIEW_COLUMNS } from './messages'
 import { classifyMetaError } from './metaErrors'
+import { attachOutgoingFile, loadOutgoingFile, uploadToMeta, type OutgoingFile } from './outgoingMedia'
 import { onlyDigits, toE164 } from './phone'
 import { connectionLabel, connectionToken, loadConnection, markReauth, type ServerConnection } from './serverConnection'
 import { prepareTemplate, type TemplateChoice } from './templateSend'
@@ -33,6 +35,8 @@ export type SendInput = {
   confirmExcluded?: boolean
   /** La campagna diretta che invia: per soglie d'errore, costi e vista dell'amministratore. */
   campaignId?: string | null
+  /** Allegato gia' caricato nel bucket (immagine o PDF), con didascalia facoltativa: solo a finestra aperta. */
+  media?: { path: string; caption?: string | null; fileName?: string | null } | null
 }
 
 export type SendOutcome =
@@ -128,8 +132,10 @@ export async function sendMessage(admin: SupabaseClient, input: SendInput): Prom
   if (excluded && input.origin === 'campaign') return blocked(409, 'excluded_campaign', 'Il contatto è nella lista di esclusione.')
   const token = connectionToken(connection)
 
-  let type: 'text' | 'template'
-  let body: string
+  let type: 'text' | 'template' | OutgoingKind
+  let body: string | null
+  let file: OutgoingFile | null = null
+  let fileName = ''
   let category: string | null = null
   let metaPayload: Record<string, unknown>
   let details: Record<string, unknown> = {}
@@ -155,6 +161,20 @@ export async function sendMessage(admin: SupabaseClient, input: SendInput): Prom
     category = prepared.category
     metaPayload = { type: 'template', template: prepared.payload }
     details = { template: { id: prepared.templateId, name: prepared.name, language: prepared.language } }
+  } else if (input.media) {
+    const caption = (input.media.caption ?? '').trim()
+    if (caption.length > MAX_CAPTION) return blocked(400, 'caption_too_long', `La didascalia supera i ${MAX_CAPTION} caratteri.`)
+    if (windowRemainingMs(await lastInboundAt(admin, connection.id, recipient.id)) === 0) {
+      return blocked(409, 'window_closed', "Sono passate più di 24 ore dall'ultimo messaggio del contatto: i file si possono inviare solo a finestra aperta.")
+    }
+    const loadedFile = await loadOutgoingFile(admin, input.userId, input.media.path)
+    if ('error' in loadedFile) return blocked(400, 'invalid_file', loadedFile.error)
+    file = loadedFile
+    fileName = (input.media.fileName ?? '').trim().slice(0, 200) || `file.${OUTGOING_MEDIA[file.mimeType].ext}`
+    type = OUTGOING_MEDIA[file.mimeType].kind
+    body = caption || null
+    details = { fileName, mimeType: file.mimeType }
+    metaPayload = {}
   } else {
     const text = (input.text ?? '').trim()
     if (!text) return blocked(400, 'empty_text', 'Il messaggio è vuoto.')
@@ -192,6 +212,27 @@ export async function sendMessage(admin: SupabaseClient, input: SendInput): Prom
   }
   if (error) throw new Error(`Cannot create WhatsApp message: ${error.message}`)
   const messageId = created.id as string
+
+  if (file) {
+    await attachOutgoingFile(admin, input.userId, messageId, file, fileName)
+    const uploaded = await uploadToMeta(token, connection.phone_number_id, file, fileName)
+    const mediaId = uploaded.ok ? uploaded.data.id : null
+    if (!mediaId) {
+      const reason = uploaded.ok
+        ? 'WhatsApp non ha accettato il file.'
+        : uploaded.error.httpStatus === null
+          ? 'WhatsApp non ha risposto durante il caricamento del file: il messaggio non è partito, si può riprovare.'
+          : classifyMetaError(uploaded.error.metaCode).reason
+      console.warn(`[whatsapp-send] file non caricato su Meta (messaggio ${messageId}): ${uploaded.ok ? 'senza id' : describeGraphError(uploaded.error)}`)
+      await update(admin, messageId, { status: 'failed', failed_at: new Date().toISOString(), error_code: uploaded.ok ? null : uploaded.error.metaCode, error_reason: reason }, true)
+      if (!uploaded.ok && classifyMetaError(uploaded.error.metaCode).reauth) await markReauth(admin, connection)
+      return { ok: false, status: 502, code: 'meta_rejected', error: reason, message: await readMessage(admin, messageId) }
+    }
+    const caption = body ? { caption: body } : {}
+    metaPayload = type === 'document'
+      ? { type, document: { id: mediaId, filename: fileName, ...caption } }
+      : { type, image: { id: mediaId, ...caption } }
+  }
 
   const to = recipient.phone_e164 ? { to: recipient.phone_e164 } : { recipient: recipient.wa_user_id }
   const result = await graphFetch<{ messages?: Array<{ id?: string }> }>(`/${connection.phone_number_id}/messages`, {
