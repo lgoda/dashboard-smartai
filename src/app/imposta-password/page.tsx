@@ -108,9 +108,11 @@ export default function ImpostaPasswordPage() {
 
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-1.5">Nuova password</label>
+                  <label htmlFor="new-password" className="block text-sm font-medium text-gray-300 mb-1.5">Nuova password</label>
                   <input
+                    id="new-password"
                     type="password"
+                    autoComplete="new-password"
                     value={password}
                     onChange={e => setPassword(e.target.value)}
                     placeholder="Almeno 6 caratteri"
@@ -119,9 +121,11 @@ export default function ImpostaPasswordPage() {
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-1.5">Conferma password</label>
+                  <label htmlFor="confirm-password" className="block text-sm font-medium text-gray-300 mb-1.5">Conferma password</label>
                   <input
+                    id="confirm-password"
                     type="password"
+                    autoComplete="new-password"
                     value={confirm}
                     onChange={e => setConfirm(e.target.value)}
                     placeholder="Ripeti la password"

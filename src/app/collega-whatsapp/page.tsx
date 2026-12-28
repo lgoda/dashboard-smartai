@@ -171,7 +171,7 @@ export default function CollegaWhatsappPage() {
           )}
         </div>
 
-        <p className="text-center text-gray-600 text-xs mt-6">
+        <p className="text-center text-[#8A8F98] text-xs mt-6">
           Collegando WhatsApp consenti l’invio e la ricezione di messaggi tramite questo servizio.
         </p>
       </div>

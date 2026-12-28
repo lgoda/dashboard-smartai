@@ -14,8 +14,10 @@ const authAppearance = {
       border: 'none', padding: '0.75rem 1rem', fontSize: '0.875rem',
       fontWeight: '600', transition: 'all 0.2s ease',
     },
+    // No `border` here: these styles are applied inline and would override the
+    // theme's focus border (inputBorderFocus).
     input: {
-      borderRadius: '0.5rem', border: '1px solid #141517', background: '#141517',
+      borderRadius: '0.5rem', background: '#141517',
       color: 'white', padding: '0.75rem 1rem', fontSize: '0.875rem',
       transition: 'all 0.2s ease',
     },
@@ -87,9 +89,11 @@ function SetPasswordForm({ accessToken, onSuccess }: { accessToken: string; onSu
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="block text-sm font-medium text-gray-300 mb-1.5">Nuova password</label>
+        <label htmlFor="new-password" className="block text-sm font-medium text-gray-300 mb-1.5">Nuova password</label>
         <input
+          id="new-password"
           type="password"
+          autoComplete="new-password"
           value={password}
           onChange={e => setPassword(e.target.value)}
           placeholder="Almeno 6 caratteri"
@@ -98,9 +102,11 @@ function SetPasswordForm({ accessToken, onSuccess }: { accessToken: string; onSu
         />
       </div>
       <div>
-        <label className="block text-sm font-medium text-gray-300 mb-1.5">Conferma password</label>
+        <label htmlFor="confirm-password" className="block text-sm font-medium text-gray-300 mb-1.5">Conferma password</label>
         <input
+          id="confirm-password"
           type="password"
+          autoComplete="new-password"
           value={confirm}
           onChange={e => setConfirm(e.target.value)}
           placeholder="Ripeti la password"
@@ -289,6 +295,8 @@ export default function LoginPage() {
                   sign_in: {
                     email_label: 'Email',
                     password_label: 'Password',
+                    email_input_placeholder: 'La tua email',
+                    password_input_placeholder: 'La tua password',
                     button_label: 'Accedi',
                     loading_button_label: 'Accesso in corso...',
                     social_provider_text: 'Accedi con {{provider}}',
@@ -310,14 +318,14 @@ export default function LoginPage() {
         <div className="text-center mt-8 text-sm text-gray-400 space-y-1">
           <p>Gestisci i tuoi servizi AI in modo semplice e professionale</p>
           <p>
-            <a href="/reset" className="text-gray-600 hover:text-gray-400 transition-colors text-xs underline underline-offset-2">
+            <a href="/reset" className="inline-flex items-center min-h-11 text-[#8A8F98] hover:text-gray-300 transition-colors text-xs underline underline-offset-2">
               Problemi di accesso? Reimposta la sessione
             </a>
           </p>
           <p className="text-xs space-x-3">
-            <a href="/privacy" className="text-gray-500 hover:text-gray-300 transition-colors">Privacy</a>
-            <a href="/termini" className="text-gray-500 hover:text-gray-300 transition-colors">Termini</a>
-            <a href="/eliminazione-dati" className="text-gray-500 hover:text-gray-300 transition-colors">Eliminazione dati</a>
+            <a href="/privacy" className="inline-flex items-center min-h-11 text-[#8A8F98] hover:text-gray-300 transition-colors">Privacy</a>
+            <a href="/termini" className="inline-flex items-center min-h-11 text-[#8A8F98] hover:text-gray-300 transition-colors">Termini</a>
+            <a href="/eliminazione-dati" className="inline-flex items-center min-h-11 text-[#8A8F98] hover:text-gray-300 transition-colors">Eliminazione dati</a>
           </p>
         </div>
       </div>

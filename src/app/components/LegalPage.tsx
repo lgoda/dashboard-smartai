@@ -23,10 +23,10 @@ export function LegalPage({ title, children }: { title: string; children: ReactN
         <div className="bg-[#1C1E22] border border-[#34373E] rounded-2xl p-6 sm:p-8 space-y-8">
           {children}
         </div>
-        <nav className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-[#8A8F98]">
-          <a href="/privacy" className="hover:text-[#F59E0B]">Privacy</a>
-          <a href="/termini" className="hover:text-[#F59E0B]">Termini del servizio</a>
-          <a href="/eliminazione-dati" className="hover:text-[#F59E0B]">Eliminazione dati</a>
+        <nav className="mt-8 flex flex-wrap gap-x-6 text-sm text-[#8A8F98]">
+          <a href="/privacy" className="inline-flex items-center min-h-11 hover:text-[#F59E0B]">Privacy</a>
+          <a href="/termini" className="inline-flex items-center min-h-11 hover:text-[#F59E0B]">Termini del servizio</a>
+          <a href="/eliminazione-dati" className="inline-flex items-center min-h-11 hover:text-[#F59E0B]">Eliminazione dati</a>
         </nav>
       </div>
     </div>
